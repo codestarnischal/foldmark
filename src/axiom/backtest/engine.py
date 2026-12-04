@@ -68,16 +68,17 @@ class HistoryView:
     ) -> None:
         # No reference to the full dataset is retained: strategies can only reach rows <= pos.
         self._pos = pos
-        r = data.returns.to_numpy(dtype=float)[: pos + 1]
+        # Copies (not views): ``.base`` must not expose rows after ``pos`` (audit finding).
+        r = data.returns.to_numpy(dtype=float)[: pos + 1].copy()
         r.setflags(write=False)
         self.returns = r
-        lr = log_returns[: pos + 1]
+        lr = np.array(log_returns[: pos + 1], copy=True)
         lr.setflags(write=False)
         self.log_returns = lr
-        cash = data.cash_returns.to_numpy(dtype=float)[: pos + 1]
+        cash = data.cash_returns.to_numpy(dtype=float)[: pos + 1].copy()
         cash.setflags(write=False)
         self.cash_returns = cash
-        me = month_end_pos[month_end_pos <= pos]
+        me = np.array(month_end_pos[month_end_pos <= pos], copy=True)
         me.setflags(write=False)
         self.month_end_pos = me
         self.dates = data.dates[: pos + 1]
@@ -98,6 +99,10 @@ class HistoryView:
 
 class Strategy(ABC):
     name: str = "strategy"
+    # If True, the engine stops asking for targets after the first *approved and filled* trade
+    # (buy-and-hold). Kept in the engine so a vetoed first target is retried and instances are
+    # reusable (audit finding).
+    trade_once: bool = False
 
     @abstractmethod
     def target_weights(self, view: HistoryView) -> np.ndarray | None:
@@ -189,6 +194,7 @@ def run_backtest(strategy: Strategy, data: MarketData, config: BacktestConfig) -
 
     h = np.zeros(N)
     c = 1.0
+    filled_once = False
     pending: dict[int, tuple[int, np.ndarray]] = {}
     wealth = np.empty(T)
     weights = np.zeros((T, N))
@@ -211,6 +217,7 @@ def run_backtest(strategy: Strategy, data: MarketData, config: BacktestConfig) -
             h, c, cost, traded = _rebalance(h, c, w, k_rates[t], fee, min_trade)
             costs[t] = cost / V_pre
             turnover[t] = traded / V_pre
+            filled_once = True
             trade_rows.append(
                 {
                     "execution_date": dates[t],
@@ -224,12 +231,12 @@ def run_backtest(strategy: Strategy, data: MarketData, config: BacktestConfig) -
         wealth[t] = V
         weights[t] = h / V
         cashw[t] = c / V
-        if t in decision_set:
+        if t in decision_set and not (strategy.trade_once and (filled_once or pending)):
             view = HistoryView(data, t, me_pos, LR)
-            w = strategy.target_weights(view)
-            if w is None:
+            proposal = strategy.target_weights(view)
+            if proposal is None:
                 continue
-            w = np.asarray(w, dtype=float)
+            w = np.asarray(proposal, dtype=float)
             if w.shape != (N,):
                 raise ValueError(f"{strategy.name}: target has shape {w.shape}, expected {(N,)}")
             chk = check_target_weights(

@@ -207,7 +207,7 @@ def cross_check(a: pd.Series, b: pd.Series, name: str, tolerance: float) -> Cros
         median_abs_rel_diff=float(rel.median()),
         p99_abs_rel_diff=float(rel.quantile(0.99)),
         max_abs_rel_diff=float(rel.max()),
-        max_date=str(rel.idxmax().date()),
+        max_date=str(rel.index[int(np.argmax(rel.to_numpy()))].date()),
         tolerance=tolerance,
         passed=bool(rel.quantile(0.99) <= tolerance),
     )
@@ -219,11 +219,12 @@ def daily_vs_monthly(daily: pd.DataFrame, monthly: pd.DataFrame) -> pd.DataFrame
     Differences arise from rounding and because monthly value-weighted returns use
     start-of-month weights; large differences indicate a parsing or data problem.
     """
-    comp = (1.0 + daily).groupby([daily.index.year, daily.index.month]).prod() - 1.0
+    di = pd.DatetimeIndex(daily.index)
+    comp = (1.0 + daily).groupby([di.year, di.month]).prod() - 1.0
     comp.index = pd.DatetimeIndex(
         [pd.Timestamp(year=y, month=m, day=1) + pd.offsets.MonthEnd(0) for y, m in comp.index]
     )
-    common = comp.index.intersection(monthly.index)
+    common = comp.index.intersection(pd.DatetimeIndex(monthly.index))
     cols = [c for c in monthly.columns if c in comp.columns]
     return comp.loc[common, cols] - monthly.loc[common, cols]
 

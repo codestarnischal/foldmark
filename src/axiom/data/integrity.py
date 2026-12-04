@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import numpy as np
+import pandas as pd
 
 from axiom.data import calendar as cal
 from axiom.data import validation as val
@@ -19,7 +19,7 @@ def run_integrity_audit() -> dict[str, Any]:
     d = load_panel("ff_ind12_daily").data
     m = load_panel("ff_ind12_monthly").data
     diff = val.daily_vs_monthly(d, m)
-    absd = diff.abs().stack()
+    absd = pd.Series(diff.abs().stack(), dtype=float)
     out["daily_vs_monthly_ind12"] = {
         "n_month_cells": int(absd.size),
         "median_abs_diff": float(absd.median()),
@@ -54,7 +54,7 @@ def run_integrity_audit() -> dict[str, Any]:
     out["market_within_industry_range_share"] = float(inside.mean())
 
     # 4. Session calendar vs XNYS (1990 onward; earlier Saturday sessions are not compared).
-    cmp_ = cal.compare_to_calendar(d.index, "XNYS", "1990-01-01")
+    cmp_ = cal.compare_to_calendar(pd.DatetimeIndex(d.index), "XNYS", "1990-01-01")
     out["calendar_xnys_since_1990"] = {
         "n_data_sessions": cmp_.n_data_sessions,
         "n_calendar_sessions": cmp_.n_calendar_sessions,
@@ -77,13 +77,14 @@ def run_integrity_audit() -> dict[str, Any]:
         }
     out["french_alignment"] = others
     # 6. Saturday sessions present (pre-1953 NYSE Saturday trading).
-    sat = d.index[d.index.dayofweek == 5]
+    didx = pd.DatetimeIndex(d.index)
+    sat = didx[didx.dayofweek == 5]
     out["saturday_sessions"] = {
         "count": len(sat),
         "last": str(sat.max().date()) if len(sat) else None,
     }
     # 7. Annualization factor drift: sessions per year.
-    spy = d.groupby(d.index.year).size()
+    spy = d.groupby(didx.year).size()
     out["sessions_per_year"] = {
         "min": int(spy.iloc[1:-1].min()),
         "max": int(spy.iloc[1:-1].max()),
@@ -147,7 +148,3 @@ def render_markdown(a: dict[str, Any]) -> str:
         f"median since 1953 {a['sessions_per_year']['since_1953_median']:.0f})."
     )
     return "\n".join(lines) + "\n"
-
-
-def summary_numbers(a: dict[str, Any]) -> dict[str, float]:
-    return {k: float(np.nan) for k in []}

@@ -20,22 +20,30 @@ def period_years(index: pd.DatetimeIndex) -> float:
 
 
 def max_drawdown(wealth: pd.Series) -> tuple[float, pd.Timestamp | None, pd.Timestamp | None, int]:
-    """(max drawdown as a negative fraction, peak date, trough date, longest underwater sessions)."""
-    w = wealth.to_numpy(dtype=float)
+    """(max drawdown as a negative fraction, peak date, trough date, longest underwater sessions).
+
+    ``wealth`` is end-of-session wealth for a slice starting from wealth 1.0 *before* its first
+    session, so a loss on the first session counts (audit finding). The peak date is None when
+    the peak is the slice's starting point.
+    """
+    w = np.r_[1.0, wealth.to_numpy(dtype=float)]
     peak = np.maximum.accumulate(w)
     dd = w / peak - 1.0
     i = int(np.argmin(dd))
-    j = int(np.argmax(w[: i + 1])) if i > 0 else 0
-    under = dd < 0
+    j = int(np.argmax(w[: i + 1]))
+    under = dd[1:] < 0
     longest = run = 0
     for u in under:
         run = run + 1 if u else 0
         longest = max(longest, run)
-    return float(dd[i]), wealth.index[j], wealth.index[i], longest
+    peak_date = wealth.index[j - 1] if j > 0 else None
+    trough_date = wealth.index[i - 1] if i > 0 else None
+    return float(dd[i]), peak_date, trough_date, longest
 
 
 def to_monthly(returns: pd.Series) -> pd.Series:
-    g = (1.0 + returns).groupby([returns.index.year, returns.index.month]).prod() - 1.0
+    di = pd.DatetimeIndex(returns.index)
+    g = (1.0 + returns).groupby([di.year, di.month]).prod() - 1.0
     g.index = pd.DatetimeIndex(
         [pd.Timestamp(year=y, month=m, day=1) + pd.offsets.MonthEnd(0) for y, m in g.index]
     )
@@ -54,15 +62,17 @@ def performance(
     """Metrics for a daily simple-return series over its own index (period slice)."""
     r = returns.astype(float)
     rf = cash.reindex(r.index).astype(float)
-    spy = sessions_per_year(r.index)
-    years = period_years(r.index)
+    idx = pd.DatetimeIndex(r.index)
+    spy = sessions_per_year(idx)
+    years = period_years(idx)
     wealth = (1.0 + r).cumprod()
     total = float(wealth.iloc[-1] - 1.0)
     cagr = float(wealth.iloc[-1] ** (1.0 / years) - 1.0) if years > 0 else float("nan")
     lr = np.log1p(r)
     ex = r - rf
     vol = float(r.std(ddof=1) * np.sqrt(spy))
-    sharpe = float(ex.mean() / ex.std(ddof=1) * np.sqrt(spy))
+    ex_sd = float(ex.std(ddof=1))
+    sharpe = float(ex.mean() / ex_sd * np.sqrt(spy)) if ex_sd > 0 else float("nan")
     downside = float(np.sqrt(np.mean(np.minimum(ex, 0.0) ** 2)) * np.sqrt(spy))
     sortino = float(ex.mean() * spy / downside) if downside > 0 else float("nan")
     mdd, peak, trough, under = max_drawdown(wealth)

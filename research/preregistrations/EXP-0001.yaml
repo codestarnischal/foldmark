@@ -33,6 +33,7 @@ data:
   returns_dataset: ff_ind12_daily        # Kenneth French library, value-weighted daily, CRSP vintage recorded at run
   factors_dataset: ff_factors_daily      # RF (cash) and Mkt-RF (market benchmark)
   fx_dataset: fred_dexcaus               # CAD reporting only (never used in decisions)
+  cash_rf_monthly_dataset: ff_factors_monthly  # [amendment 1] precise cash leg (see amendments)
   availability_assumption: >
     A tradable proxy of each industry portfolio (e.g. a sector ETF) is observable at each session
     close; French portfolios are research proxies, not tradable instruments. Industry membership
@@ -83,6 +84,7 @@ periods:
   pre_publication: ["1928-03-01", "1998-12-31"]    # replication / literature-contaminated
   post_publication: ["1999-01-01", "2026-09-30"]   # primary test; first access by this project
   cad_reporting: ["1999-01-01", "2026-09-30"]
+primary_test_period: post_publication
 holdout_note: >
   The post-publication period has not been evaluated by this project before this run, but it is
   NOT prospectively unseen: published research and the researcher's general knowledge cover it.
@@ -96,13 +98,33 @@ statistics:
 
 acceptance_criteria:
   A1_primary_post_pub_bootstrap_p_below: 0.05
+  # [amendment 2] A1 uses the unadjusted p of the single, a-priori primary test. Holm-adjusted
+  # p-values are reported for the whole family and govern any claim about a non-primary config;
+  # selection across the family is penalised by A6 (DSR with N = family size).
+  A1_p_value: unadjusted_primary
   A2_pre_pub_active_log_growth_positive: true
   A3_break_even_one_way_bps_at_least: 25.0
   A4_max_drawdown_not_worse_than_benchmark_by_more_than: 0.10
-  A5_min_share_of_momentum_variants_with_positive_post_pub_active_growth: 0.6667
+  # [amendment 3] integer count; the 9 momentum configs = primary + 8 sensitivity (naive excluded)
+  A5_momentum_variants_with_positive_post_pub_active_growth: {min_count: 6, of: 9}
   A6_deflated_sharpe_of_active_returns_above: 0.95
 
 decision_rule: >
   All of A1-A6 pass -> "candidate for paper" (design a prospective M5 test on tradable sector
   ETFs). A1 or A6 fails but A2, A3 and A5 pass -> "retain for research" (directionally consistent,
   statistically unproven). Otherwise -> "reject" this specification.
+
+amendments:
+  - date_utc: "2026-12-04T18:55:00Z"
+    before_any_real_data_evaluation: true
+    reason: Independent pre-run adversarial audit findings (see research/RESEARCH_LOG.md).
+    changes:
+      - "1: cash leg built from monthly French RF spread geometrically over each month's sessions (daily RF is rounded to 0.01%/day; up to ~1 pp/yr error). Market = Mkt-RF + this cash."
+      - "2: A1 p-value type pinned (unadjusted primary); previously ambiguous with statistics.multiple_testing."
+      - "3: A5 threshold 0.6667 replaced by integer count 6 of 9 (0.6667 rejected exactly 2/3 = 6/9, contrary to intent)."
+      - "4: decision rule implemented literally as written above (code previously returned 'retain' when only A4 failed)."
+      - "5: fixed-fee stress restarts each period at wealth 1.0 = notional capital (fee was in units of 1928 capital)."
+      - "6: max drawdown now counts a loss on the first session of a period slice."
+    notes:
+      - "The naive historical-mean baseline needs 60 months of history and holds cash until 1931-08; its pre-publication statistics include that cash period (not used by any criterion)."
+      - "Results are pre-tax and gross of foreign withholding tax on dividends; FX conversion costs are excluded (common to all compared rules). Not modelled; see docs/RISK_POLICY.md."

@@ -12,6 +12,9 @@ french:
   - {dataset: ff_ind12_monthly, file: 12_Industry_Portfolios_CSV.zip, section: [value, weighted, monthly], prefix: ff.ind12.vw}
   # Market excess return and 1-month T-bill (RF) daily.
   - {dataset: ff_factors_daily, file: F-F_Research_Data_Factors_daily_CSV.zip, section: [default], prefix: ff.factor}
+  # Monthly factors: RF to 0.01%/month precision. Daily RF in the daily file is rounded to
+  # 0.01%/day (rates below ~1.2%/yr round to 0), so the cash leg is built from monthly RF.
+  - {dataset: ff_factors_monthly, file: F-F_Research_Data_Factors_CSV.zip, section: [default], prefix: ff.factor}
 fred:
   # CAD per 1 USD, noon buying rates in New York (H.10). Reporting only (published weekly).
   - {dataset: fred_dexcaus, series: DEXCAUS}

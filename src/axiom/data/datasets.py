@@ -140,9 +140,13 @@ def normalize_french(
     wide = section.frame
     issues = val.validate_return_panel(wide, spec["dataset"])
     if section.frequency == "daily":
-        event, nominal = cal.close_times_utc(wide.index)
+        event, nominal = cal.close_times_utc(pd.DatetimeIndex(wide.index))
     else:  # monthly stamps: last calendar day, nominal close
-        event = (wide.index + pd.Timedelta(hours=16)).tz_localize(NY).tz_convert("UTC")
+        event = (
+            (pd.DatetimeIndex(wide.index) + pd.Timedelta(hours=16))
+            .tz_localize(NY)
+            .tz_convert("UTC")
+        )
         nominal = np.ones(len(wide), dtype=bool)
     prefix = spec["prefix"]
     ids = [f"{prefix}.{c.lower().replace('-', '_')}" for c in wide.columns]
@@ -195,7 +199,11 @@ def normalize_fx(
     issues = val.validate_fx_series(series, dataset)
     s = series.dropna()
     wide = s.to_frame(instrument_id)
-    event = (wide.index + pd.Timedelta(hours=fixing_hour)).tz_localize(NY).tz_convert("UTC")
+    event = (
+        (pd.DatetimeIndex(wide.index) + pd.Timedelta(hours=fixing_hour))
+        .tz_localize(NY)
+        .tz_convert("UTC")
+    )
     avail = event + availability_lag
     long = _long_from_wide(
         wide,

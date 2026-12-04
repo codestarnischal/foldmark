@@ -47,20 +47,22 @@ class CashOnly(Strategy):
 
 
 class BuyAndHold(Strategy):
-    """Buy the target weights at the first decision and never rebalance (weights drift)."""
+    """Buy the target weights once and never rebalance (weights drift).
+
+    Stateless: the engine stops requesting targets after the first approved fill
+    (``trade_once``), so a vetoed first attempt is retried at the next decision.
+    """
+
+    trade_once = True
 
     def __init__(self, weights: dict[str, float], name: str = "buy_and_hold") -> None:
         self.name = name
-        self._weights = weights
-        self._done = False
+        self._weights = dict(weights)
 
     def target_weights(self, view: HistoryView) -> np.ndarray | None:
-        if self._done:
-            return None
         w = np.array([self._weights.get(i, 0.0) for i in view.instruments], dtype=float)
         if not np.all(view.fresh_mask()[w > 0]):
             return None
-        self._done = True
         return w
 
 

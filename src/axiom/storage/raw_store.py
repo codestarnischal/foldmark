@@ -7,6 +7,7 @@ manifest alongside. Re-ingesting identical bytes is idempotent; files are never 
 
 from __future__ import annotations
 
+import builtins
 import hashlib
 import os
 from dataclasses import dataclass
@@ -124,7 +125,7 @@ class RawStore:
             raise FileNotFoundError(f"no snapshots for {source}/{dataset}; run `axiom ingest`")
         return snaps[-1]
 
-    def verify_all(self) -> list[str]:
+    def verify_all(self) -> builtins.list[str]:
         """Return a list of problems (empty if every stored file matches its digest)."""
         problems: list[str] = []
         for mp in self.root.rglob("*.manifest.json"):
