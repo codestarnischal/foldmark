@@ -218,7 +218,12 @@ def analyze(
             "pass": post["F1_vs_F0_log_score"]["p_one_sided"] < alpha,
         },
         "C2": {
-            "value": f1post["coverage"]["0.9"],
+            # Both components shown: the 2026-12-04 run displayed only coverage (inside its band)
+            # although C2 failed on the PIT component.
+            "value": f"cov90 {f1post['coverage']['0.9']:.4f}; PIT max dev "
+            f"{f1post['pit_max_abs_dev']:.4f}",
+            "coverage_90": f1post["coverage"]["0.9"],
+            "pit_max_abs_dev": f1post["pit_max_abs_dev"],
             "threshold": f"in [{lo}, {hi}] and PIT dev <= {ac['C2_F1_pit_max_abs_dev']}",
             "pass": lo <= f1post["coverage"]["0.9"] <= hi
             and f1post["pit_max_abs_dev"] <= ac["C2_F1_pit_max_abs_dev"],
