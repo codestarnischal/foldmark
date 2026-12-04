@@ -37,3 +37,143 @@ evaluated on real data.
 
 **Independent pre-run audit.** An adversarial auditor subagent reviewed the code before the first
 real-data evaluation. Findings and fixes are recorded below.
+
+**Pre-run audit 1 (backtest engine, statistics, experiments, governance).** All CRITICAL and
+MAJOR findings were fixed before any real-data evaluation (commit af66c90). Each has a
+regression test (`tests/unit/test_audit_regressions.py`, `tests/integration/test_experiments_synthetic.py`).
+- *Thresholds.* Fractional thresholds (0.6667 for "2 of 3" and "6 of 9") rejected the very
+  case they were meant to accept, because of floating-point error. They are now integer counts.
+- *Decision rules.* The coded rules did not match the preregistered text:
+  - EXP-0001 returned "retain" when only A4 failed.
+  - EXP-0002 returned "retain" when only B5 failed.
+  - They are now implemented literally, and truth-table tests pin them to the text.
+- *Governance gaps:*
+  - the runner did not verify that it imported the repository's own code (code-root check added);
+  - the holdout ledger could be uncommitted between runs (the runner now refuses);
+  - accesses by *other* experiments to overlapping test data were not recorded (they now
+    produce a warning in the ledger and report).
+- *Ambiguity.* The A1 p-value type (unadjusted or Holm) was ambiguous; it is now pinned.
+- *Fixed-fee stress.* The fee was in units of 1928 capital, so it vanished by 1999. It now
+  restarts at each period start.
+- *Cash.* Daily French RF is rounded to 0.01%/day, which is up to about 1 pp/yr of error. Cash
+  is now built from monthly RF, spread geometrically over each month's sessions.
+- *Minor:*
+  - max drawdown ignored a loss on a period's first session;
+  - HistoryView arrays exposed later rows via `.base`, so they are now copies;
+  - BuyAndHold held state, so its trade-once logic moved into the engine (a regression test
+    then caught the engine never setting `filled_once`);
+  - the IC Newey–West lag now comes from the spec;
+  - the B2 bound type is pinned;
+  - the lockfile is included in the dirty-code check.
+
+## 2026-12-04 — Session 1 (continued): confirmatory runs
+
+All three runs used committed code and preregistrations. Each holdout access was recorded before
+its results existed. Decisions are the literal preregistered rules. No run was repeated to obtain
+a different answer.
+
+### EXP-0001: industry momentum (run 20261204T184642Z, commit af66c90). Decision: retain for research
+- **Primary rule (L12/S0/K3) vs EW-12, 1999–2026:**
+  - active log growth **+2.10%/yr**, 95% CI [−0.99%, +5.29%], one-sided p **0.094** (A1 FAIL);
+  - DSR **0.475** for N = 10 configurations (A6 FAIL).
+- **Pre-1999:** +1.81%/yr, CI [0.18%, 3.47%], p 0.016 (A2 pass).
+- **Costs:** break-even one-way cost is 50.4 bp (A3 pass).
+- **Family:** 6 of 9 variants positive (A5 pass). One variant, L6/S1, has unadjusted p 0.038
+  but Holm p 0.38 and negative pre-1999 growth. It is not selected: that would be post hoc.
+- **Rank IC:** mean 0.096 (NW t 7.4) before 1999 and 0.041 (t 1.9) after. The signal appears
+  to have roughly halved.
+- **Interpretation (verified numbers, cautious reading):**
+  - the evidence is consistent with a weak, decayed industry-momentum premium that cannot be
+    distinguished from zero after costs at the preregistered confidence;
+  - the passive EW baseline is not beaten with statistical confidence;
+  - nothing is promoted.
+- **Observation:** in the fixed-fee stress, active growth (2.69%) exceeds the zero-cost case
+  (2.62%). The EW comparator pays 12 flat fees every month because it has no tolerance band.
+  This is a property of the comparator, not an edge.
+
+### EXP-0002: market trend filter (run 20261204T185040Z, commit 38c43e2). Decision: retain for research
+- **2007–2026:**
+  - MDD ratio **0.742**, which passes B1 (≤ 0.75) by a small margin;
+  - active log growth **−2.79%/yr**, CI [−8.21%, +3.07%], so non-inferiority fails (B2);
+  - Sharpe 0.480 vs 0.550 (B3 FAIL).
+- **1928–2006:** MDD ratio 0.566 (B4 pass), and Sharpe was higher than buy-and-hold (0.52 vs
+  0.43).
+- **Interpretation:** the overlay reduces drawdowns, but post-2007 the growth cost is probably
+  negative and the uncertainty is wide. Fast V-shaped recoveries (2009, 2020) whipsaw a monthly
+  12-month filter. The L10 variant looked better post-2007, but choosing it now would be
+  selection on the test period, so it is not chosen.
+- **Ledger:** records the overlap with EXP-0001's earlier access to 1999–2026 market data.
+
+### Pre-run audit 2 (forecasting path, before EXP-0003)
+An independent auditor subagent checked the code on synthetic data only, plus the session dates
+of the real data.
+- **CRITICAL:** the runner read `statistics.bootstrap.seed` *after* the ledger write.
+  - EXP-0003 has no bootstrap section, so its first run would have recorded a holdout access,
+    crashed, and lost the confirmatory run.
+  - Fix: before any access is recorded, the runner now runs the whole pipeline (analysis,
+    rendering, JSON and parquet serialisation) on synthetic returns placed on the real calendar,
+    and fails closed. Preflight timings: EXP-0001 73 s, EXP-0002 9 s, EXP-0003 0.8 s.
+  - The preflight also caught a renderer crash introduced while fixing a minor finding.
+- **MAJOR:** F2's location dropped the fitted intercept of its walk-forward regression.
+  - Since μ_hist already contains β·E[m], F2 was biased by about −β·m̄ and lost about 20% of its
+    true CRPS gain on synthetic data.
+  - Fixed, and recorded as an EXP-0003 amendment before the run.
+- **Minor:**
+  - one pre_test origin's label reached into 1999;
+  - one missing value made all of an asset's later labels NaN (latent);
+  - period metadata was dropped from `results.json`;
+  - Saturday sessions;
+  - fractional Kelly scales the solution after costs are optimised (documented in the code; not
+    used by any experiment).
+  - All but the last are fixed in 8e64917.
+- **Verified correct by the auditor:**
+  - no look-ahead (perturbation test);
+  - Student-t and Gaussian CRPS match numerical integration to 6e-13;
+  - the variance-matched t scale is right;
+  - DM sign conventions;
+  - the decision rules;
+  - Ledoit–Wolf and min-variance match reference implementations.
+
+### EXP-0003: 20-session predictive distributions (run 20261204T185742Z, commit 8e64917)
+Decision: **F1 retain for research; F2 retain for research.**
+- **C1 pass.** On 1999–2026 (348 non-overlapping origins × 13 assets), EWMA-t (F1) beats the
+  constant Gaussian (F0) on log score by +0.107 per forecast (NW t 3.67, p 0.0001). CRPS
+  improves too (p 0.0005).
+- **C2 fail.** F1 is not calibrated enough: 90% coverage 0.878 is inside [0.87, 0.93], but the
+  PIT max deviation is **0.041 > 0.03**.
+  - The first report showed only the coverage number for C2. The display now shows both parts
+    (d200ed3).
+- **Momentum location (F2) adds nothing after 1999:**
+  - CRPS change −0.000043 (worse), p 0.80, so C3 fails;
+  - pre-1999 +0.000087 (t 1.27), so C4 passes;
+  - the fitted β falls from 0.023 to 0.008 over the refits;
+  - "retain" is the literal rule result (exactly one of C3/C4 passes). The economic evidence
+    for F2 is null.
+- **Pre-1999:** F1 badly under-covers (90% interval covers 77.1%). F1 beats F0 on CRPS (p 0.0001)
+  but not on log score (p 0.26).
+- **Exploratory diagnosis (post hoc, after viewing test data; not a finding):**
+  - The test-period under-coverage at 50/80/90% (43.8/76.0/87.8%) is almost exactly what a
+    variance-matched t5 interval gives when the standardised outcome is Gaussian: predicted
+    42.6/74.7/88.1% (computed analytically, scipy).
+  - At 98% the observed 97.7% is below the predicted 99.1%, so some excess tail remains.
+  - Reading: the EWMA *variance* is roughly right, but ν = 5 is a daily-return tail parameter.
+    Sums of 20 daily returns are much closer to Gaussian.
+  - This motivates hypothesis H-R5 (ROADMAP). Its confirmatory test needs data not yet seen,
+    because 1999–2026 has now been viewed for these models.
+
+### Deviation: forward-dated amendment timestamps
+The `amendments[].date_utc` fields of EXP-0001/0002 say 18:55:00Z. That time is later than both
+the commit that froze them (af66c90, 18:46:19Z) and the runs (18:46:42Z and 18:50:40Z). It was a
+forward-dated estimate written before the commit; the authoritative time is git's.
+- The amendments are in af66c90, which precedes both ledger entries, so they did precede the runs.
+- The files were not edited after the runs, because that would change their hashes.
+- The runner now warns when a self-reported prereg time is later than its commit
+  (`PREREG_TIMESTAMP_AFTER_COMMIT`).
+- The EXP-0003 amendment time (18:57:05Z) was taken from the clock and precedes its commit
+  (18:57:40Z).
+
+### What remains unseen
+The 1999–2026 period of the French 12-industry data has now been evaluated by three
+experiments, plus recorded reproducibility re-runs. **It is no longer a holdout for any
+hypothesis about these assets.** New confirmatory evidence needs prospective data (M5) or
+data released after the 2026-09 vintage.

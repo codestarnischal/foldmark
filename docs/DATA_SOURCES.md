@@ -5,7 +5,7 @@ read from the providers' own pages where possible (see docs/LITERATURE.md, Task 
 
 | Source | Datasets | Use | Terms (as verified) | Limitations |
 |---|---|---|---|---|
-| Kenneth R. French Data Library (Dartmouth) | 10/12/17/30/48-industry daily VW returns; 12-industry monthly; F-F 3 factors daily (Mkt-RF, RF) | Research proxies for sector portfolios; cash (RF); market benchmark | No explicit terms page; files carry "Copyright Eugene F. Fama and Kenneth R. French". Cite the library. | Not tradable; returns rounded to 0.01%; history is **rebuilt monthly** from CRSP (pin vintages — we hash every file); RF source changed 2024-06 (Ibbotson → ICE BofA); returns from CRSP CIZ since 2025; daily files may omit delisting returns; industry = SIC at end of June. |
+| Kenneth R. French Data Library (Dartmouth) | 10/12/17/30/48-industry daily VW returns; 12-industry monthly; F-F 3 factors daily (Mkt-RF, RF) and monthly (RF used for the cash leg) | Research proxies for sector portfolios; cash (RF); market benchmark | No explicit terms page; files carry "Copyright Eugene F. Fama and Kenneth R. French". Cite the library. | Not tradable; returns rounded to 0.01%; history is **rebuilt monthly** from CRSP (pin vintages — we hash every file); RF source changed 2024-06 (Ibbotson → ICE BofA); returns from CRSP CIZ since 2025; daily files may omit delisting returns; industry = SIC at end of June. |
 | FRED (St. Louis Fed) | DEXCAUS (CAD per USD, H.10 noon NY) | CAD reporting | Public domain, citation requested | Published weekly (1–2 week lag) → reporting only; US federal holidays missing (forward-filled ≤ 5 sessions, counted). |
 | Bank of Canada Valet | FXUSDCAD (2017-01-03→), IEXE0101 legacy noon (2007-05-01→2017-04-28) | Independent FX cross-check | Attribution required; rates indicative, statistical use; must not circumvent request limits | Different fixings from DEXCAUS (noon vs daily average). |
 
@@ -19,6 +19,22 @@ read from the providers' own pages where possible (see docs/LITERATURE.md, Task 
   deferred (next step for tradable-ETF validation).
 * **TSX/Canadian-listed instruments** — no free, licence-clean daily source identified yet. This
   is an open gap (see ROADMAP).
+
+### Survivorship and corporate actions (M2 assessment)
+* **Survivorship.** French portfolios are formed from all CRSP stocks in each industry at each
+  date, including later delistings, so the universe is survivorship-free by construction. The
+  12 industry definitions are fixed (SIC-based), so there is no selection of "surviving
+  industries".
+* **Delisting returns.** Daily files may omit CRSP delisting returns. This biases every
+  industry's returns slightly upward, and every compared rule (strategies and EW/market
+  benchmarks) holds the same portfolios, so the effect on *active* comparisons is
+  second-order. It is not quantified (we have no CRSP access).
+* **Corporate actions.** Returns include dividends and are adjusted for splits by CRSP. No price
+  series is used, so there is no adjustment risk on our side. For tradable ETFs (M5), adjusted
+  prices and distributions must be validated separately.
+* **Cash.** Monthly 1-month T-bill returns are spread geometrically over each month's sessions.
+  The bill is bought at the prior month end, so the month's return is known at its start, which
+  is causal.
 
 ### Availability-time assumptions
 * French daily returns: assumed observable at the session close via a tradable proxy (flag

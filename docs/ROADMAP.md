@@ -4,15 +4,19 @@ Gate evidence lives in docs/VALIDATION_REPORT.md. A milestone is not complete be
 
 | Milestone | Status | Evidence / blocker |
 |---|---|---|
-| M0 Bootstrap & audit | see VALIDATION_REPORT | skeleton, locked deps (uv.lock), configs, docs, tests |
-| M1 Data→baseline slice | see VALIDATION_REPORT | real data (French/FRED/BoC), causal features, baselines, costs, accounting, reports |
-| M2 Scientific backtesting | partial | preregistration + ledger, bootstrap, DSR, Holm, cost stress, break-even, benchmarks done; walk-forward model fitting, purged CV, PBO/CSCV, SPA not yet needed (no fitted models) |
-| M3 Probabilistic modelling & allocation | not started | |
+| M0 Bootstrap & audit | **gate met** | VALIDATION_REPORT §M0 |
+| M1 Data→baseline slice | **gate met** | VALIDATION_REPORT §M1: real French/FRED/BoC data, causal engine, baselines, costs, accounting, reports; 108 tests; no known critical leakage after two independent audits |
+| M2 Scientific backtesting | **gate met, with stated limits** | VALIDATION_REPORT §M2: preregistered confirmatory runs with artifacts, reproducibility re-runs, two independent leakage reviews, cost stress, bootstrap/DSR/Holm/HAC. Limits: PBO/CSCV and SPA not implemented (no model selected over a large grid yet); research proxies are not tradable |
+| M3 Probabilistic modelling & allocation | started | EXP-0003: F1 beats the constant baseline but fails calibration. Covariance, min-variance and Kelly code exist but are unvalidated by experiment. Gate **not** met |
 | M4 Surveillance & agents | not started | |
-| M5 Prospective paper trading | not started | needs tradable data (ETF prices) and a user-agreed paper risk policy |
-| M6 Live manual workflow | not authorised | requires explicit user approval |
+| M5 Prospective paper trading | not started | Needs tradable data (ETF prices), a user-agreed paper risk policy, and a model that passes its preregistered criteria (none does) |
+| M6 Live manual workflow | not authorised | Requires explicit user approval |
 
 ## Next highest-value tasks (ordered)
+0. **Status after Session 1.** No strategy or model has passed its preregistered criteria, and
+   the passive baselines were not beaten with confidence. The French 1999–2026 period is spent
+   as a holdout. The next real evidence must come from new data: tradable instruments
+   (prospective) or other markets.
 1. **Tradable-instrument data.** Obtain licence-clean daily adjusted prices + distributions for
    sector/broad ETFs (e.g. Tiingo free tier with the user's own key; verify terms) and map French
    industries to ETFs; measure tracking error of proxies. Unblocks M5 design.
@@ -33,3 +37,4 @@ Gate evidence lives in docs/VALIDATION_REPORT.md. A milestone is not complete be
 | H-R2 | Signal-reliability weighting (down-weighting momentum when its trailing IC is low/negative) improves industry-momentum active growth vs the static rule | Active log growth vs static ≤ 0 post-holdout; DSR ≤ 0.95 |
 | H-R3 | Volatility-scaled momentum (Daniel & Moskowitz-style) reduces drawdown of industry momentum without lowering log growth | MDD ratio > 0.9 or growth lower by > 1 pp |
 | H-R4 | Spectral (random-matrix-filtered) correlation estimates improve minimum-variance out-of-sample variance vs Ledoit–Wolf | Realised variance ratio ≥ 1 |
+| H-R5 | (From the exploratory EXP-0003 diagnosis.) For 20-session sums, an EWMA-scaled Gaussian, or a Student-t with ν fitted only on pre-1999 PIT, is calibrated (PIT dev ≤ 0.03) without losing log score vs F1 | PIT dev > 0.03 or log score below F1. **1999–2026 is already viewed, so a confirmatory test needs prospective data** |
