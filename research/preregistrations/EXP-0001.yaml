@@ -1,0 +1,108 @@
+# PREREGISTRATION — written and committed before any evaluation of these rules on real data.
+# Amendments after the first evaluation run must be logged as deviations in research/EXPERIMENTS.md.
+id: EXP-0001
+title: Cross-sectional industry momentum, long-only top-K of 12 US value-weighted industries
+kind: xs_momentum
+author: AXIOM quant-research agent (Claude), for the project owner
+created_at_utc: "2026-12-04T18:21:32Z"
+status: preregistered
+
+hypothesis: >
+  H1: Over the post-publication period (1999-01-01..2026-09-30), the primary rule (rank 12
+  value-weighted US industry portfolios by trailing 12-month total return including the most
+  recent month; hold the top 3 equally weighted; rebalance monthly; execute at the next session's
+  close; 10 bp one-way costs) has a higher annualised log growth rate than the equal-weighted
+  12-industry portfolio rebalanced on the same schedule with the same execution and cost model.
+economic_rationale: >
+  Industry returns may under-react to industry-level news (gradual information diffusion,
+  slow-moving capital), producing short/intermediate-horizon continuation. Moskowitz & Grinblatt
+  (1999) report that industry momentum is strongest at the one-month horizon, unlike the
+  stock-level one-month reversal; therefore the primary signal does NOT skip the most recent
+  month (12-0). The conventional 12-1 skip is a sensitivity variant. Prior expectation: weak.
+  McLean & Pontiff (2016) report ~58% average post-publication decay of anomaly returns; the
+  test may lack power to detect a decayed effect.
+literature:
+  - {ref: "Moskowitz & Grinblatt (1999) J. Finance 54(4):1249-1290", doi: "10.1111/0022-1082.00146", verification: secondary}
+  - {ref: "Jegadeesh & Titman (1993) J. Finance 48(1):65-91", doi: "10.1111/j.1540-6261.1993.tb04702.x", verification: verified}
+  - {ref: "McLean & Pontiff (2016) J. Finance 71(1):5-32", doi: "10.1111/jofi.12365", verification: verified}
+  - {ref: "Daniel & Moskowitz (2016) JFE 122(2):221-247", doi: "10.1016/j.jfineco.2015.12.002", verification: secondary}
+  - {ref: "Bailey & Lopez de Prado (2014) JPM 40(5):94-107 (DSR)", doi: "10.3905/jpm.2014.40.5.094", verification: verified}
+  - {ref: "Politis & Romano (1994) JASA 89(428):1303-1313", doi: "10.1080/01621459.1994.10476870", verification: secondary}
+
+data:
+  returns_dataset: ff_ind12_daily        # Kenneth French library, value-weighted daily, CRSP vintage recorded at run
+  factors_dataset: ff_factors_daily      # RF (cash) and Mkt-RF (market benchmark)
+  fx_dataset: fred_dexcaus               # CAD reporting only (never used in decisions)
+  availability_assumption: >
+    A tradable proxy of each industry portfolio (e.g. a sector ETF) is observable at each session
+    close; French portfolios are research proxies, not tradable instruments. Industry membership
+    uses SIC codes assigned each June (point-in-time); delisting returns may be missing in daily
+    files (affects all rules similarly).
+  survivorship: Portfolio-level series include all CRSP stocks (no ex-post stock selection).
+
+universe: [all 12 industries in ff_ind12_daily]
+
+primary:
+  lookback_months: 12
+  skip_months: 0
+  top_k: 3
+
+sensitivity_family:   # all evaluated and reported; none can replace the primary after the fact
+  - {lookback_months: 1, skip_months: 0, top_k: 3}
+  - {lookback_months: 3, skip_months: 0, top_k: 3}
+  - {lookback_months: 3, skip_months: 1, top_k: 3}
+  - {lookback_months: 6, skip_months: 0, top_k: 3}
+  - {lookback_months: 6, skip_months: 1, top_k: 3}
+  - {lookback_months: 12, skip_months: 1, top_k: 3}
+  - {lookback_months: 12, skip_months: 0, top_k: 2}
+  - {lookback_months: 12, skip_months: 0, top_k: 4}
+naive_signal_baseline: {kind: historical_mean, top_k: 3, min_months: 60}
+
+benchmarks:
+  primary_comparator: equal_weight_12   # same schedule, execution and costs
+  others: [market_vw_buy_and_hold, cash]
+
+execution:
+  schedule: month_end                  # last session of each calendar month
+  execution_lag_sessions: 1            # fill at next session close
+  first_decision: "1928-01-01"
+  fractional_units: true
+
+costs:
+  # One-way proportional cost on traded notional (half-spread + slippage + impact for small size).
+  # Pre-1999: hypothetical implementation by trading stocks (no sector ETFs); 50 bp per side.
+  # 1999+: sector-ETF era; 10 bp per side (conservative vs. typical large sector ETF spreads).
+  one_way_bps_schedule: [["1926-07-01", 50.0], ["1999-01-01", 10.0]]
+  fixed_fee: 0.0
+  notional_capital: 100000.0           # hypothetical USD, only used for fixed-fee stress
+  stress_multipliers: [0.0, 0.5, 2.0, 5.0]
+  fixed_fee_stress: {fixed_fee: 9.99, notional_capital: 100000.0}
+  break_even_search_bps: [0.0, 2000.0]
+
+periods:
+  pre_publication: ["1928-03-01", "1998-12-31"]    # replication / literature-contaminated
+  post_publication: ["1999-01-01", "2026-09-30"]   # primary test; first access by this project
+  cad_reporting: ["1999-01-01", "2026-09-30"]
+holdout_note: >
+  The post-publication period has not been evaluated by this project before this run, but it is
+  NOT prospectively unseen: published research and the researcher's general knowledge cover it.
+  Only M5 prospective paper trading provides genuinely unseen data.
+
+statistics:
+  bootstrap: {method: stationary, mean_block_sessions: 63, n_boot: 10000, seed: 20261204}
+  ic_newey_west_lags: 3
+  alpha_level: 0.05
+  multiple_testing: holm_over_family  # primary + sensitivity + naive baseline
+
+acceptance_criteria:
+  A1_primary_post_pub_bootstrap_p_below: 0.05
+  A2_pre_pub_active_log_growth_positive: true
+  A3_break_even_one_way_bps_at_least: 25.0
+  A4_max_drawdown_not_worse_than_benchmark_by_more_than: 0.10
+  A5_min_share_of_momentum_variants_with_positive_post_pub_active_growth: 0.6667
+  A6_deflated_sharpe_of_active_returns_above: 0.95
+
+decision_rule: >
+  All of A1-A6 pass -> "candidate for paper" (design a prospective M5 test on tradable sector
+  ETFs). A1 or A6 fails but A2, A3 and A5 pass -> "retain for research" (directionally consistent,
+  statistically unproven). Otherwise -> "reject" this specification.

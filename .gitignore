@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.env
+.env.*
+!.env.example
+# Raw and normalized market data are local and large; manifests are reproducible by re-ingestion.
+data/*
+!data/.gitkeep
+# Large run outputs are ignored; each run's manifest/summary is copied into research/results/.
+artifacts/*
+!artifacts/.gitkeep
+# Never commit private portfolio/account information or risk limits containing personal capital.
+configs/risk.yaml
+configs/account*.yaml

@@ -1,0 +1,10 @@
+# Example risk limits (version-controlled template). Agents may not edit live limits.
+# Real limits for paper/live use belong in configs/risk.yaml (git-ignored) and require the
+# user's explicit decision. Without limits, AXIOM produces research output only.
+version: "research-default-2026-12-04"
+mode: research
+long_only: true
+max_gross_exposure: 1.0      # fully funded, no leverage
+max_position_weight: 1.0     # research default; a paper policy should be far tighter
+max_positions: 50
+weight_tolerance: 1.0e-9

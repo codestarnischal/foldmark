@@ -1,0 +1,9 @@
+# Global research defaults (experiments override via their preregistration).
+base_currency: CAD
+reporting_currencies: [USD, CAD]
+fx_series_for_reporting: fred_dexcaus     # CAD per USD
+fx_max_forward_fill_sessions: 5
+risk_limits_file: configs/risk.example.yaml
+artifacts_dir: artifacts
+results_dir: research/results
+holdout_ledger: research/holdout_ledger.jsonl

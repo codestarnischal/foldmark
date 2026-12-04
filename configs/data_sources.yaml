@@ -1,0 +1,21 @@
+# AXIOM data catalog (version-controlled). All sources are free and require no credentials.
+# Availability assumptions are documented in docs/DATA_SOURCES.md.
+version: 1
+french:
+  # Daily value-weighted industry portfolio returns (research proxies, not tradable).
+  - {dataset: ff_ind12_daily, file: 12_Industry_Portfolios_daily_CSV.zip, section: [value, weighted, daily], prefix: ff.ind12.vw}
+  - {dataset: ff_ind10_daily, file: 10_Industry_Portfolios_daily_CSV.zip, section: [value, weighted, daily], prefix: ff.ind10.vw}
+  - {dataset: ff_ind17_daily, file: 17_Industry_Portfolios_daily_CSV.zip, section: [value, weighted, daily], prefix: ff.ind17.vw}
+  - {dataset: ff_ind30_daily, file: 30_Industry_Portfolios_daily_CSV.zip, section: [value, weighted, daily], prefix: ff.ind30.vw}
+  - {dataset: ff_ind48_daily, file: 48_Industry_Portfolios_daily_CSV.zip, section: [value, weighted, daily], prefix: ff.ind48.vw}
+  # Monthly file used only as an internal-consistency cross-check of the daily file.
+  - {dataset: ff_ind12_monthly, file: 12_Industry_Portfolios_CSV.zip, section: [value, weighted, monthly], prefix: ff.ind12.vw}
+  # Market excess return and 1-month T-bill (RF) daily.
+  - {dataset: ff_factors_daily, file: F-F_Research_Data_Factors_daily_CSV.zip, section: [default], prefix: ff.factor}
+fred:
+  # CAD per 1 USD, noon buying rates in New York (H.10). Reporting only (published weekly).
+  - {dataset: fred_dexcaus, series: DEXCAUS}
+boc:
+  # Bank of Canada: daily average USD/CAD (2017-01-03 onward) and legacy noon rate (2007-05-01 .. 2017-04-28).
+  - {dataset: boc_fxusdcad, series: FXUSDCAD}
+  - {dataset: boc_iexe0101, series: IEXE0101}
