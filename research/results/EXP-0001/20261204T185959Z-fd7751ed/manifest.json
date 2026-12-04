@@ -1,0 +1,157 @@
+{
+  "run_id": "20261204T185959Z-fd7751ed",
+  "experiment_id": "EXP-0001",
+  "started_at_utc": "2026-12-04T18:59:59.775940+00:00",
+  "elapsed_seconds": 213.72,
+  "git_commit": "fe570a5b25307cf840cc6a473196894facd722f1",
+  "prereg_sha256": "fd7751ed6103132b2d10e2751104b94751013a1b45d39d00555f15e38b14f71a",
+  "prereg_committed_at": "2026-12-04T18:46:19+00:00",
+  "data": {
+    "ff_ind12_daily": {
+      "snapshot_id": "d11f87b42f301ea931d1ddc823d3e2125aba4c8310eeeec43f96554e98b1ebb4",
+      "dataset_version": "CRSP_202609"
+    },
+    "ff_factors_daily": {
+      "snapshot_id": "96c23b88e651cbfff3740a53f8225e59ee39893371e96385a1d8125ec2cd9c89",
+      "dataset_version": "CRSP_202609"
+    },
+    "ff_factors_monthly": {
+      "snapshot_id": "b03d39e4bb253dda0f14893db3b78e64b40b8d6549a0fc0fd4111dae84c98618",
+      "dataset_version": "CRSP_202609"
+    },
+    "derived": {
+      "ff.mkt.vw": "ff.factor.mkt_rf + cash",
+      "cash": "ff_factors_monthly RF spread geometrically over each month's sessions"
+    },
+    "fx": {
+      "snapshot_id": "51f9996886133ab9ff1747ee55549a8802352816d564bab6e58af68a603a534f",
+      "dataset_version": "fred_dexcaus"
+    }
+  },
+  "risk_limits_version": "research-default-2026-12-04",
+  "seeds": {
+    "bootstrap": 20261204
+  },
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "packages": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scipy": "1.18.1",
+      "pyarrow": "26.0.1",
+      "pydantic": "2.14.4",
+      "exchange-calendars": "4.13.4",
+      "axiom": "0.1.0"
+    }
+  },
+  "ledger": {
+    "experiment_id": "EXP-0001",
+    "run_id": "20261204T185959Z-fd7751ed",
+    "recorded_at_utc": "2026-12-04T19:01:14.456733+00:00",
+    "prereg_sha256": "fd7751ed6103132b2d10e2751104b94751013a1b45d39d00555f15e38b14f71a",
+    "git_commit": "fe570a5b25307cf840cc6a473196894facd722f1",
+    "periods": {
+      "pre_publication": [
+        "1928-03-01",
+        "1998-12-31"
+      ],
+      "post_publication": [
+        "1999-01-01",
+        "2026-09-30"
+      ],
+      "cad_reporting": [
+        "1999-01-01",
+        "2026-09-30"
+      ]
+    },
+    "primary_test_period": "post_publication",
+    "datasets": [
+      "ff_factors_daily",
+      "ff_factors_monthly",
+      "ff_ind12_daily",
+      "fred_dexcaus"
+    ],
+    "prior_accesses": 1,
+    "overlapping_prior_accesses_by_other_experiments": [
+      {
+        "experiment_id": "EXP-0002",
+        "run_id": "20261204T185040Z-7b590363",
+        "period_name": "pre_publication",
+        "period": [
+          "1928-03-01",
+          "2006-12-31"
+        ]
+      },
+      {
+        "experiment_id": "EXP-0002",
+        "run_id": "20261204T185040Z-7b590363",
+        "period_name": "post_publication",
+        "period": [
+          "2007-01-01",
+          "2026-09-30"
+        ]
+      },
+      {
+        "experiment_id": "EXP-0002",
+        "run_id": "20261204T185040Z-7b590363",
+        "period_name": "cad_reporting",
+        "period": [
+          "2007-01-01",
+          "2026-09-30"
+        ]
+      },
+      {
+        "experiment_id": "EXP-0003",
+        "run_id": "20261204T185742Z-5c232148",
+        "period_name": "test",
+        "period": [
+          "1999-01-01",
+          "2026-09-30"
+        ]
+      },
+      {
+        "experiment_id": "EXP-0002",
+        "run_id": "20261204T185925Z-7b590363",
+        "period_name": "pre_publication",
+        "period": [
+          "1928-03-01",
+          "2006-12-31"
+        ]
+      },
+      {
+        "experiment_id": "EXP-0002",
+        "run_id": "20261204T185925Z-7b590363",
+        "period_name": "post_publication",
+        "period": [
+          "2007-01-01",
+          "2026-09-30"
+        ]
+      },
+      {
+        "experiment_id": "EXP-0002",
+        "run_id": "20261204T185925Z-7b590363",
+        "period_name": "cad_reporting",
+        "period": [
+          "2007-01-01",
+          "2026-09-30"
+        ]
+      },
+      {
+        "experiment_id": "EXP-0003",
+        "run_id": "20261204T185956Z-5c232148",
+        "period_name": "test",
+        "period": [
+          "1999-01-01",
+          "2026-09-30"
+        ]
+      }
+    ],
+    "prereg_changed_since_first_access": false
+  },
+  "governance_warnings": [
+    "PREREG_TIMESTAMP_AFTER_COMMIT: amendments[0].date_utc=2026-12-04T18:55:00Z is later than the commit that froze the preregistration (2026-12-04T18:46:19+00:00); git time is authoritative",
+    "HOLDOUT_REUSED: test period previously evaluated 1 time(s) by this experiment; not confirmatory",
+    "TEST_DATA_PREVIOUSLY_VIEWED: the same datasets over an overlapping test period were evaluated earlier by ['EXP-0002', 'EXP-0003'] (different hypotheses)"
+  ]
+}
