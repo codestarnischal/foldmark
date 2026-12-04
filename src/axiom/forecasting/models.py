@@ -35,13 +35,22 @@ def ewma_variance(log_ret: np.ndarray, lam: float, init_window: int = 60) -> np.
 
 
 def h_period_labels(log_ret: np.ndarray, h: int) -> np.ndarray:
-    """y[t] = sum of log returns over (t, t+h]; NaN where the window is incomplete."""
+    """y[t] = sum of log returns over (t, t+h]; NaN where the window is incomplete or has a gap.
+
+    A missing return makes only the windows that contain it NaN (audit finding: a plain cumsum
+    propagated one NaN to every later label of that asset).
+    """
     x = np.asarray(log_ret, dtype=float)
-    c = np.vstack([np.zeros((1, *x.shape[1:])), np.cumsum(x, axis=0)])
+    miss = ~np.isfinite(x)
+    zeros = np.zeros((1, *x.shape[1:]))
+    c = np.vstack([zeros, np.cumsum(np.where(miss, 0.0, x), axis=0)])
+    n = np.vstack([zeros, np.cumsum(miss, axis=0)])
     T = x.shape[0]
     y = np.full(x.shape, np.nan)
     if T > h:
         y[: T - h] = c[h + 1 : T + 1] - c[1 : T - h + 1]
+        gap = (n[h + 1 : T + 1] - n[1 : T - h + 1]) > 0
+        y[: T - h][gap] = np.nan
     return y
 
 

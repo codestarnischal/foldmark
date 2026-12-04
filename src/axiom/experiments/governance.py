@@ -13,6 +13,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import yaml
 
 
@@ -80,6 +81,31 @@ def check_ledger_committed(repo: Path, ledger_rel: str) -> None:
             )
 
 
+def prereg_timestamp_warnings(spec: dict[str, Any], committed_at: str) -> list[str]:
+    """Flag self-reported preregistration times that are later than the git commit freezing them.
+
+    Git commit time is the authoritative freeze time; a later self-reported time is a recording
+    error that a reader could mistake for a post-run change (found in EXP-0001/0002 amendments).
+    """
+    out: list[str] = []
+    frozen = pd.Timestamp(committed_at).tz_convert("UTC")
+    stamps: list[tuple[str, Any]] = [("created_at_utc", spec.get("created_at_utc"))]
+    for i, a in enumerate(spec.get("amendments") or []):
+        if isinstance(a, dict):
+            stamps.append((f"amendments[{i}].date_utc", a.get("date_utc")))
+    for name, value in stamps:
+        if value is None:
+            continue
+        ts = pd.Timestamp(str(value))
+        ts = ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+        if ts > frozen:
+            out.append(
+                f"PREREG_TIMESTAMP_AFTER_COMMIT: {name}={value} is later than the commit that "
+                f"froze the preregistration ({committed_at}); git time is authoritative"
+            )
+    return out
+
+
 def load_preregistration(
     path: Path, repo: Path, *, allow_dirty_code: bool = False
 ) -> tuple[Preregistration, list[str]]:
@@ -114,6 +140,7 @@ def load_preregistration(
     spec = yaml.safe_load(raw)
     commit = _git(repo, "rev-parse", "HEAD").strip()
     committed_at = _git(repo, "log", "-1", "--format=%cI", "--", str(rel)).strip()
+    warnings.extend(prereg_timestamp_warnings(spec, committed_at))
     return Preregistration(
         path, hashlib.sha256(raw).hexdigest(), spec, commit, committed_at
     ), warnings

@@ -41,7 +41,9 @@ COMMON_CAVEATS = (
 )
 
 
-def metrics_table(block: dict[str, dict], names: list[str]) -> str:
+def metrics_table(
+    block: dict[str, dict], names: list[str], relabel: dict[str, str] | None = None
+) -> str:
     head = "| metric | " + " | ".join(names) + " |\n|---|" + "---|" * len(names) + "\n"
     rows = []
     for label, key, kind in METRIC_ROWS:
@@ -51,6 +53,7 @@ def metrics_table(block: dict[str, dict], names: list[str]) -> str:
             vals.append(fmt_pct(v) if kind == "pct" else fmt_num(v))
         if all(v == "n/a" for v in vals):
             continue
+        label = (relabel or {}).get(label, label)
         rows.append(f"| {label} | " + " | ".join(vals) + " |")
     first = block[names[0]]
     return (
@@ -164,7 +167,13 @@ def render(exp: dict[str, Any], res: dict[str, Any], manifest: dict[str, Any]) -
             f"FX: FRED DEXCAUS snapshot `{cr['fx_snapshot'][:12]}`; forward-filled sessions: "
             f"{cr['fx_forward_filled_sessions']}. {cr['note']}\n"
         )
-        L.append(metrics_table(cr["metrics"], list(cr["metrics"].keys())))
+        L.append(
+            metrics_table(
+                cr["metrics"],
+                list(cr["metrics"].keys()),
+                relabel={"Sharpe (vs T-bill)": "Sharpe (zero rf)", "Sortino": "Sortino (zero rf)"},
+            )
+        )
     L.append("## Caveats\n")
     L.append("* " + exp.get("holdout_note", "").strip())
     L.append(

@@ -136,3 +136,20 @@ def test_daily_cash_from_monthly_compounds_exactly():
     assert comp.to_numpy() == pytest.approx(rf_m.to_numpy(), rel=1e-12)
     with pytest.raises(ValueError):
         daily_cash_from_monthly(pd.bdate_range("2001-01-01", "2001-03-15"), rf_m)
+
+
+def test_prereg_timestamp_after_commit_is_flagged():
+    from axiom.experiments.governance import prereg_timestamp_warnings
+
+    spec = {
+        "created_at_utc": "2026-12-04T18:30:24Z",
+        "amendments": [{"date_utc": "2026-12-04T18:55:00Z"}],
+    }
+    w = prereg_timestamp_warnings(spec, "2026-12-04T18:46:19+00:00")
+    assert len(w) == 1 and "amendments[0].date_utc" in w[0]
+    assert (
+        prereg_timestamp_warnings(
+            {"created_at_utc": "2026-12-04T18:30:24Z"}, "2026-12-04T18:46:19+00:00"
+        )
+        == []
+    )

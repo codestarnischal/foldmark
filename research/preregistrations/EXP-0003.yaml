@@ -58,3 +58,29 @@ decision_rule: >
   pass; "retain for research" if only C1 passes; else "reject". F2 is "validated (location
   signal)" if C3 (DM CRPS p < 0.05, test) and C4 (pre-test mean CRPS improvement > 0) pass;
   "retain for research" if exactly one passes; else "reject".
+
+amendments:
+  - date_utc: "2026-12-04T18:57:05Z"
+    before_any_real_data_evaluation: true
+    reason: >
+      Independent pre-run adversarial audit of the forecasting code (research/RESEARCH_LOG.md).
+      No forecast score or return of this experiment had been computed on real data.
+    changes:
+      - "1: F2 location = mu_hist + a + beta*m, where (a, beta) come from the same walk-forward
+        pooled OLS of (y - mu_hist) on m. The code previously dropped the fitted intercept a;
+        because mu_hist already contains beta*E[m], that biased F2 by about -beta*mean(m) and
+        cost about 20% of the true CRPS gain on synthetic data."
+      - "2: an origin belongs to a period only if its whole 20-session label lies inside the
+        period (origin >= start and label end <= end). Previously one 1998-12 pre_test origin
+        had a label ending in 1999-01."
+      - "3: models are scored on the common (origin, asset) sample where F0, F1 and F2 are all
+        defined. F2 needs 120 training origins, so the effective first pre_test origin is about
+        1938, not 1931-01-01. The report shows the actual span."
+      - "4: h-session labels are NaN only for windows that contain a missing return (no effect on
+        ff_ind12_daily, which has no missing values)."
+      - "5: the runner now runs a full preflight on synthetic returns before recording the holdout
+        access. The original runner would have crashed after the ledger write for this
+        experiment."
+    notes:
+      - "NYSE Saturday sessions before 1953 mean 20 sessions and the EWMA decay cover fewer
+        calendar days in the early pre_test period."

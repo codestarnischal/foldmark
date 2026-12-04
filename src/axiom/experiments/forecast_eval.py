@@ -35,10 +35,16 @@ def fit_momentum_location(
     h: int,
     min_train: int,
     refit_every: int,
-) -> tuple[np.ndarray, list[dict]]:
-    """Walk-forward pooled OLS of (y − μ_hist) on momentum; purged so labels end before test."""
+) -> tuple[np.ndarray, np.ndarray, list[dict]]:
+    """Walk-forward pooled OLS of (y − μ_hist) = a + β·m + e; purged so labels end before test.
+
+    Returns (a_path, β_path, log). The location forecast is μ_hist + a + β·m: the fitted intercept
+    must be kept because μ_hist already contains β·E[m] (audit finding: dropping it biased F2 by
+    −β·m̄ and cost ~20% of the true CRPS gain on synthetic data).
+    """
     n = len(origins)
     beta_path = np.full(n, np.nan)
+    alpha_path = np.full(n, np.nan)
     log = []
     # In origin units each label spans one origin step (h sessions): label_horizon = 1 origin.
     for sp in purged_walk_forward(n, label_horizon=1, min_train=min_train, test_size=refit_every):
@@ -53,11 +59,18 @@ def fit_momentum_location(
             continue
         x, yv = X[ok], Y[ok]
         b = float(np.dot(x - x.mean(), yv - yv.mean()) / np.dot(x - x.mean(), x - x.mean()))
+        a = float(yv.mean() - b * x.mean())
         beta_path[sp.test] = b
+        alpha_path[sp.test] = a
         log.append(
-            {"first_test_origin": int(origins[sp.test[0]]), "n_train_obs": int(ok.sum()), "beta": b}
+            {
+                "first_test_origin": int(origins[sp.test[0]]),
+                "n_train_obs": int(ok.sum()),
+                "alpha": a,
+                "beta": b,
+            }
         )
-    return beta_path, log
+    return alpha_path, beta_path, log
 
 
 def score_block(dist: LocationScale, y: np.ndarray, rows: np.ndarray) -> dict[str, Any]:
@@ -129,7 +142,7 @@ def analyze(
         float(mcfg["student_t_df"]),
     )
     m_o = momentum_feature(L, origins, int(mcfg["momentum_window_sessions"]))
-    beta, beta_log = fit_momentum_location(
+    alpha_m, beta, beta_log = fit_momentum_location(
         y_o,
         f1.dist.loc,
         m_o,
@@ -138,7 +151,7 @@ def analyze(
         int(mcfg["momentum_min_train_origins"]),
         int(mcfg["momentum_refit_every_origins"]),
     )
-    mu2 = f1.dist.loc + beta[:, None] * m_o
+    mu2 = f1.dist.loc + alpha_m[:, None] + beta[:, None] * m_o
     f2 = ewma_student_t(
         L,
         y,
@@ -164,12 +177,16 @@ def analyze(
     lags = int(spec["statistics"]["nw_lags"])
     for pname, per in spec["periods"].items():
         od = dates[origins]
-        rows = np.nonzero(valid & (od >= pd.Timestamp(per[0])) & (od <= pd.Timestamp(per[1])))[0]
+        label_end = dates[origins + h]
+        # Origin AND label end inside the period (audit: a 1998-12 origin's label reached 1999).
+        rows = np.nonzero(
+            valid & (od >= pd.Timestamp(per[0])) & (label_end <= pd.Timestamp(per[1]))
+        )[0]
         sc = {k: score_block(f.dist, y_o, rows) for k, f in names.items()}
         out["scores"][pname] = {
             k: {kk: vv for kk, vv in v.items() if not kk.startswith("_")} for k, v in sc.items()
         }
-        out["scores"][pname]["_period"] = {
+        out["scores"][pname]["period"] = {
             "start": str(od[rows[0]].date()),
             "end": str(od[rows[-1]].date()),
             "n_origins": len(rows),
@@ -251,7 +268,7 @@ def render(exp: dict[str, Any], res: dict[str, Any], manifest: dict[str, Any]) -
         f"Horizon h = {res['horizon']} sessions; non-overlapping origins.\n",
     ]
     for pname, block in res["scores"].items():
-        p = block["_period"]
+        p = block["period"]
         L.append(
             f"## Scores — {pname} ({p['start']} → {p['end']}, {p['n_origins']} origins × {p['n_assets']} assets)\n"
         )
@@ -260,7 +277,7 @@ def render(exp: dict[str, Any], res: dict[str, Any], manifest: dict[str, Any]) -
         )
         L.append("|---|---|---|---|---|---|---|---|")
         for k, v in block.items():
-            if k.startswith("_"):
+            if k.startswith("_") or k == "period":
                 continue
             c = v["coverage"]
             L.append(
@@ -279,14 +296,26 @@ def render(exp: dict[str, Any], res: dict[str, Any], manifest: dict[str, Any]) -
             )
         L.append("")
     b = [r["beta"] for r in res["beta_refits"]]
+    a = [r["alpha"] for r in res["beta_refits"]]
     if b:
         L.append(
-            f"Momentum loading β (walk-forward refits: {len(b)}): first {b[0]:.4f}, last {b[-1]:.4f}, "
-            f"min {min(b):.4f}, max {max(b):.4f}.\n"
+            f"Momentum location μ_hist + a + β·m (walk-forward refits: {len(b)}): β first "
+            f"{b[0]:.4f}, last {b[-1]:.4f}, min {min(b):.4f}, max {max(b):.4f}; a first "
+            f"{a[0]:.5f}, last {a[-1]:.5f}.\n"
         )
     L.append("## Caveats\n\n* " + exp.get("holdout_note", "").strip())
     L.append(
         "* Scores evaluate forecasts of a research-proxy index (not a tradable instrument); "
         "a forecasting improvement is not by itself evidence of an economically exploitable edge."
+    )
+    L.append(
+        "* All models are scored on a common (origin, asset) sample where F0, F1 and F2 are all "
+        "defined, so the effective first pre-test origin is later than the preregistered start "
+        "(F2 needs its minimum training origins); the actual span is shown in each heading. "
+        "An origin belongs to a period only if its whole label lies inside the period."
+    )
+    L.append(
+        "* NYSE traded on Saturdays until 1952: before then a 20-session horizon and the EWMA "
+        "decay span fewer calendar days than after."
     )
     return "\n".join(L) + "\n"

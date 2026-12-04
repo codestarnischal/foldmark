@@ -56,6 +56,10 @@ def growth_optimal(
     """Empirical Kelly weights (long-only, unlevered), optionally net of linear trading costs.
 
     Costs enter as −cost_rate·Σ|w − w_prev| (a fraction of wealth), smoothed for the solver.
+
+    Known limitation (audit, 2026-12-04): ``fraction`` scales the cost-aware full-Kelly solution
+    *after* optimisation, so with cost_rate > 0 the costs are not evaluated at the returned
+    weights. Correct before using fractional Kelly with costs in any experiment.
     """
     R = np.asarray(scenarios, dtype=float)
     if np.any(R <= -1):
