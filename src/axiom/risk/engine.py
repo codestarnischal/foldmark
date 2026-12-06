@@ -1,4 +1,4 @@
-"""Deterministic, independent risk engine with veto authority (CLAUDE.md §8).
+"""Deterministic, independent risk engine with veto authority (reference/AXIOM_ORIGINAL.md §8).
 
 The engine validates *target weights* before any (simulated) execution. It never reads
 forecasts or model internals, and its limits are loaded from versioned configuration that

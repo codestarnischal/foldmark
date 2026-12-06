@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 120" role="img" aria-label="Foldmark">
+  <g transform="translate(12 20) scale(.98)" fill="#A83D32">
+    <path d="M11 41V28c0-4.8 3-8.3 7.6-10L55 4.5c4.3-1.6 7.1-3.1 9-4.5v13.3c0 5.1-2.8 8.5-7.8 10.3L20.6 36.8C16 38.5 13.2 39.8 11 41Z"/>
+    <path d="M11 75V61c0-4.7 3-8.1 7.6-9.8L55 37.7c4.3-1.6 7.1-3.1 9-4.5v13.3c0 5.1-2.8 8.6-7.8 10.4L20.6 70.1C16 71.8 13.2 73.4 11 75Z"/>
+  </g>
+  <text x="94" y="86" fill="#29232D" font-size="68"
+        font-family="Instrument Serif, Baskervville, P052, Georgia, serif">Foldmark</text>
+</svg>

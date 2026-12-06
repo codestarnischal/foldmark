@@ -67,7 +67,7 @@ conversion cost is common to all compared rules and omitted from relative compar
 
 ## 6. Objective (target, not yet implemented)
 
-The long-run objective (CLAUDE.md §4) is robust expected log growth
+The long-run objective (reference/AXIOM_ORIGINAL.md §4) is robust expected log growth
 `max_w inf_{Q∈U_t} E_Q[log(1 + wᵀR − C_t(w, w_prev))]` with explicit cash. Current baselines
 are evaluated *ex post* on realised log growth; distributional forecasts, ambiguity sets and the
 optimiser are **[planned]** (M3). Positivity of `1 + wᵀR − C` is guaranteed for long-only,

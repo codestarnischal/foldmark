@@ -1,6 +1,6 @@
 # Validation report: milestone gate evidence
 
-Evidence for each gate in CLAUDE.md §14, recorded with the commands that produce it. A gate is
+Evidence for each gate in reference/AXIOM_ORIGINAL.md §14 (the original AXIOM brief), recorded with the commands that produce it. A gate is
 marked met only when its evidence is reproduced here. Date: 2026-12-04. Environment: Python
 3.13.18, numpy 2.5.5, pandas 3.1.2, scipy 1.18.1, dependency versions locked in `uv.lock`, Linux
 container with 4 CPUs.

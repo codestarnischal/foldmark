@@ -4,7 +4,7 @@ No credentials are ever sent by this module. The HTTP library's own default User
 (``python-requests/<version>``) is sent: it truthfully identifies the client and carries no
 personal data. (Some providers time out or refuse custom User-Agent strings.)
 Responses that look like bot-verification/JavaScript challenges are rejected rather than
-circumvented (CLAUDE.md §5: never evade provider controls).
+circumvented (reference/AXIOM_ORIGINAL.md §5: never evade provider controls).
 """
 
 from __future__ import annotations

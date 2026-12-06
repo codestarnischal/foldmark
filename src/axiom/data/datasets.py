@@ -1,6 +1,6 @@
 """Ingestion orchestration, normalized (provenance-carrying) storage, and research loaders.
 
-Layers (CLAUDE.md §5): immutable raw bytes -> normalized long table with provenance ->
+Layers (reference/AXIOM_ORIGINAL.md §5): immutable raw bytes -> normalized long table with provenance ->
 research panels (wide, decimal) built on demand. Normalized files are named by the raw
 snapshot id so every research result can be traced back to exact bytes.
 """

@@ -1,7 +1,7 @@
 # Risk policy (v0 — research mode)
 
 * **Mode:** research only. No broker connection, no order submission code exists. Live trading
-  requires the user's explicit, separate authorisation and the M6 gate (CLAUDE.md §14).
+  requires the user's explicit, separate authorisation and the M6 gate (reference/AXIOM_ORIGINAL.md §14).
 * **Authority:** the deterministic risk engine (`axiom.risk.engine`) checks every target before
   (simulated) execution and has veto authority. It reads no forecasts. Limits are versioned YAML;
   agents may not edit live limits. If limits are unset, every target is vetoed (`LIMITS_UNSET`).

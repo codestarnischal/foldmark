@@ -1,0 +1,41 @@
+series,order,screen,path_relative_to_design,width_px,height_px,sha256
+mobile-core,1,today,mockups/mobile-core/01-today.jpg,650,1300,56182b99fe6ab821a2d1219a4cd2ec635103510604cf2b7d343f9988d449c300
+mobile-core,2,ask foldmark,mockups/mobile-core/02-ask-foldmark.jpg,650,1300,db0b1ed3986eafc800ba4284e96c582b9b6836a1181630c364df7cd27a2e581c
+mobile-core,3,goal review,mockups/mobile-core/03-goal-review.jpg,650,1300,bd501c385e41e12a58d0455e2f4deabfee3c6858c205f929ec4ea7bd642ab4d1
+mobile-core,4,sample forecast,mockups/mobile-core/04-sample-forecast.jpg,650,1300,2c114bf120912f14599b14a32df53bf74896a869d11c61efd4a33f0f3de0dab8
+mobile-core,5,market scan,mockups/mobile-core/05-market-scan.jpg,650,1300,b6c3e95cbd798b2da361169d7a566251d4c2e18b1a7ad3372ea1236b98ee62f6
+mobile-core,6,agent permissions,mockups/mobile-core/06-agent-permissions.jpg,650,1300,89b5299c4a3ca0f81a20cfbd5e62972ffe920b93efc415599030c0e6a6ec70a5
+mobile-core,7,practice order review,mockups/mobile-core/07-practice-order-review.jpg,650,1300,7b0ad368f81d93c35b1ee8895845fa439f91bbcb9a385449679fc5cb4b6e7cbe
+mobile-core,8,agent activity,mockups/mobile-core/08-agent-activity.jpg,650,1300,0c0ab71d3cc7e188bc7c6129fbba8fd06b3e53252332653d70f5ebfb03e5f766
+mobile-core,9,hold cash receipt,mockups/mobile-core/09-hold-cash-receipt.jpg,650,1300,8519c8d30b9997f2fc0abc67742f7c2cd9bfd32f3523901829f03dcece69a3f8
+mobile-core,10,portfolio and access,mockups/mobile-core/10-portfolio-and-access.jpg,650,1300,a17611cef17a447d496ac82e6ca369b9e383ee6f06bd571dab100f2cf2920b7f
+mobile-onboarding,1,sign in,mockups/mobile-onboarding/01-sign-in.jpg,667,1300,efa72eae52f9ba48d12be4e3ddb158979608d51498fef7f555cacd329e499925
+mobile-onboarding,2,sign up,mockups/mobile-onboarding/02-sign-up.jpg,650,1300,a6bc313aaffee7948ffb8a9ab761358b6b307dd91faa68228c1f18c8b3b7bbba
+mobile-onboarding,3,email verification,mockups/mobile-onboarding/03-email-verification.jpg,650,1300,3ecd70841fae19ab5cef34296474221979db320c5576fb676715348856ae092b
+mobile-onboarding,4,choose sample or broker,mockups/mobile-onboarding/04-choose-sample-or-broker.jpg,650,1300,b4219ee8722d6419d726d7cdb42309c7168f2cfda539544c43ce3383e3f4ec3a
+mobile-onboarding,5,brokerage scope preview,mockups/mobile-onboarding/05-brokerage-scope-preview.jpg,650,1300,98deed9141cc85f78eeedddf6748115eaf63d4c59e5c4323e51954da6b4937a7
+mobile-onboarding,6,choose starting point,mockups/mobile-onboarding/06-choose-starting-point.jpg,668,1300,06e95873dbb3e783b50be085a0e83aa79d158b04b6dc2ced4c0b286bf52f8b18
+mobile-onboarding,7,beginner allocation explainer,mockups/mobile-onboarding/07-beginner-allocation-explainer.jpg,650,1300,42a5a2f529f5d710d54198166ed13a7a18ffc5d961101289edefc665ddc36119
+mobile-onboarding,8,draft rule in chat,mockups/mobile-onboarding/08-draft-rule-in-chat.jpg,650,1300,7922afb2f15ec6de6db02b9ce389278dfbef875b97282d12999d3ac89ac83482
+mobile-onboarding,9,practice rule approval,mockups/mobile-onboarding/09-practice-rule-approval.jpg,650,1300,649295409c03687d29a6b4dcd3750f311eea5479c436e3095d35fa96a36ffc55
+mobile-onboarding,10,first practice rebalance,mockups/mobile-onboarding/10-first-practice-rebalance.jpg,650,1300,7d538b633f8da3a8620874b4e8c1b9f741c7788f2d6fc5123b267e3835e05413
+mobile-functions,1,portfolio overlap,mockups/mobile-functions/01-portfolio-overlap.jpg,650,1300,3ba88170d1a5296c38f4efdb21adea93e2031c10263a9cefb3988e69422ea40a
+mobile-functions,2,earnings reminder,mockups/mobile-functions/02-earnings-reminder.jpg,650,1300,f364ef16942bb8b1db695541db99b64e35143efa2334c987c18275bcc7516566
+mobile-functions,3,portfolio stress test,mockups/mobile-functions/03-portfolio-stress-test.jpg,650,1300,50498178d5bdc76739bcef9ed47bb75e72d34124c82e25e1ae1c194a050a6525
+mobile-functions,4,practice rule replay,mockups/mobile-functions/04-practice-rule-replay.jpg,650,1300,7284bd444ee102702bedb17b25c3fbf7821a63ce0976a06033449ba92e254c09
+mobile-functions,5,currency and cost preview,mockups/mobile-functions/05-currency-and-cost-preview.jpg,650,1300,429356f52d58ca4fceaa8fddc88fe1cbef694b1e38fe4c0b7c7e59c7b10e7670
+mobile-functions,6,cash availability,mockups/mobile-functions/06-cash-availability.jpg,650,1300,a1e1e0a69190e378225926193322a334aa40dd55c80ff09ff60bd8c014d1d904
+mobile-functions,7,stale quote protection,mockups/mobile-functions/07-stale-quote-protection.jpg,650,1300,f60d69e2dce150fa907bb9ccd6bd0735567793444d37fd5b993ac8ba06636d0a
+mobile-functions,8,partially filled order,mockups/mobile-functions/08-partially-filled-order.jpg,650,1300,9e16afc62161d2eecced89f263165e7502fb9214432307b8492bf631dd78d0f9
+mobile-functions,9,weekly attribution,mockups/mobile-functions/09-weekly-attribution.jpg,650,1300,800f2ba91345620bcfcbbc27b73fd7ab4cdf4ea5f82b980455a6b60708bf7257
+mobile-functions,10,rule library,mockups/mobile-functions/10-rule-library.jpg,650,1300,266be5dcd2dbec6ac65e68e0d459179db29b2c4623699b7c8b93fcde63de22c5
+desktop,1,today,mockups/desktop/01-today.jpg,1250,833,4bda66f579634763e75729846d3fe4656a52205444d1d5302a5e086f1d0f39f4
+desktop,2,connect brokerage,mockups/desktop/02-connect-brokerage.jpg,1250,833,2fddb938c2fe9448dc4aa71f117e5cff778bc340d4d7ca28e55b5b50409ad064
+desktop,3,portfolio allocation,mockups/desktop/03-portfolio-allocation.jpg,1250,833,3b745875bf2183e7ed5d463f0f59f66edd4e852e207692ecb2ce08fb1a85af67
+desktop,4,set a rule,mockups/desktop/04-set-a-rule.jpg,1250,833,eea9217575f83b18a72429258e36c3102f5dcb10c2669e318c336c8699fbf2ad
+desktop,5,strategy replay,mockups/desktop/05-strategy-replay.jpg,1250,833,467be4d88e9a98755e74fa7b7ccf3327183cbad9e0217a0abdc0cc2c6cc2f585
+desktop,6,order review,mockups/desktop/06-order-review.jpg,1250,833,85762c74873cb5fd11a15a0fcb0f268fcebce06194608568aef5c80ba87941d4
+desktop,7,automation permissions,mockups/desktop/07-automation-permissions.jpg,1250,833,5806e407d0e10626d192b57850050a81ae15f91af03c0c25b3af912a9e4e0d91
+desktop,8,paused automation,mockups/desktop/08-paused-automation.jpg,1250,833,fd7e3d9dac91f675b018edef283436acdab205591d2891ef77fd22c146565b14
+desktop,9,journal,mockups/desktop/09-journal.jpg,1250,833,32c02b2ff231746c9441cb5d6c45031b4837b193dd1d3dbd3cce5cab7d8a0990
+desktop,10,privacy and security,mockups/desktop/10-privacy-and-security.jpg,1250,833,a0fc6182a8509843389dcd9ecc2908f88e354d3b98b3b11babc6543cb1e5cfa6
