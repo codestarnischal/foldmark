@@ -48,9 +48,9 @@ def parse(message: str) -> Intent:
     m = message.strip().lower()
     if not m:
         return Intent("UNSUPPORTED", {"supported": SUPPORTED})
-    goal = re.search(r"\$?\s*([\d][\d,]*(?:\.\d+)?)\s*(k|m|mm)?\b.*?\b(?:into|to|reach)\s+\$?\s*"
+    goal = re.search(r"\$?\s*([\d][\d,]*(?:\.\d+)?)\s*(k|m|mm)?\b.*?\b(?:into|to|reach|become)\s+\$?\s*"
                      r"([\d][\d,]*(?:\.\d+)?)\s*(k|m|mm)?\b", m)
-    if goal and re.search(r"\b(turn|grow|make|get|double|reach)\b", m):
+    if goal and re.search(r"\b(turn|grow|make|get|double|reach|become)\b", m):
         start, target = _amount(goal.group(1), goal.group(2)), _amount(goal.group(3), goal.group(4))
         if start and target and start > 0:
             return Intent("GOAL_ARITHMETIC", {"start": str(start), "target": str(target)})

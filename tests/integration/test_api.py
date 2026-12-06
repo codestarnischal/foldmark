@@ -95,6 +95,14 @@ def test_first_run_journey_review_first(client):
     assert j["summary"]["change_cad"] == "-0.30" and j["summary"]["costs_cad"] == "0.30"
     x = c.get(f"/v1/decisions/{dec_id}", headers=h).json()
     assert x["status"] == "EXECUTED" and "TARGET_DRIFT" in x["text"]
+    ex = x["execution"]  # the receipt: what actually happened, from ledger events
+    assert ex["plan_status"] == "COMPLETED" and ex["real_orders_sent"] == 0
+    assert [(o["side"], o["fills"][0]["value"]) for o in ex["orders"]] == [("SELL", "112.00"), ("BUY", "139.70")]
+    assert (ex["fx"][0]["from_amount"], ex["fx"][0]["to_amount"], ex["fx"][0]["fee"]) == ("112.00", "139.70", "0.30")
+    props = c.get("/v1/proposals", headers=h).json()["proposals"]
+    # newest first: the scheduled re-check after the plan completed holds inside the band
+    assert [(p["action"], p["status"]) for p in props] == [("HOLD", "NO_ACTION"), ("REBALANCE", "EXECUTED")]
+    assert props[1]["decision_id"] == dec_id
 
     c.post("/v1/auth/logout", headers=h)
     assert c.get("/v1/portfolio", headers=h).status_code == 401
@@ -137,6 +145,8 @@ def test_goal_arithmetic_never_suggests_leverage(client):
     assert a["intent"] == "GOAL_ARITHMETIC"
     assert a["facts"]["multiple"] == "50.00" and a["facts"]["gain_before_costs_pct"] == "4,900.0"
     assert "will not pursue it with leverage" in a["answer"]
+    b = client.post("/v1/ask", headers=h, json={"message": "Could $2,000 become $100,000 in a year?"}).json()
+    assert b["intent"] == "GOAL_ARITHMETIC" and b["facts"]["multiple"] == "50.00"
 
 
 def test_unsupported_question_is_honest(client):

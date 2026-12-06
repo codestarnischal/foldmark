@@ -152,6 +152,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def evaluate(rule_id: str, u: User) -> dict[str, Any]:
         return run(lambda: svc.evaluate(u, rule_id))
 
+    @app.get("/v1/proposals")
+    def proposals(u: User) -> dict[str, Any]:
+        return run(lambda: svc.proposals(u))
+
     @app.post("/v1/proposals/{decision_id}/approve")
     def approve(decision_id: str, body: ConfirmBody, u: User) -> dict[str, Any]:
         return run(lambda: svc.approve(u, decision_id, body.confirm))

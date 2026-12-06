@@ -35,7 +35,8 @@ uv run axiom serve                                # http://127.0.0.1:8787, data 
 curl -s http://127.0.0.1:8787/v1/health           # {"live_trading": false, ...}
 ```
 Sign-in codes go to a local demo mailbox (`GET /v1/dev/mailbox?email=…`), which exists only when
-`FOLDMARK_ENV=demo`. The mobile client is not built yet.
+`FOLDMARK_ENV=demo`. The Expo client is in [apps/mobile](apps/mobile/README.md);
+`scripts/e2e_mobile.sh` drives its web build through the whole Practice journey against the API.
 
 Real-data research (needs network):
 ```bash
@@ -51,7 +52,9 @@ uv run axiom run EXP-0001    # run a committed preregistered experiment (records
   rule and an illustrative momentum scan. Status by gate: [docs/GATES.md](docs/GATES.md).
 * Foldmark Practice API (`src/axiom/api/`): email-code sign-in, sample portfolio, deterministic
   chat, versioned rule consent, review-first proposals, pause, orders and journal, over the same
-  engine. P1 is not met until the mobile client runs against it.
+  engine.
+* Foldmark mobile client (`apps/mobile/`, Expo): Today, Ask, Portfolio and Agent, plus rule
+  consent, proposal review and receipts. Its web build is exercised end to end against the API.
 * Provenance-carrying data layer for the Kenneth French library, FRED and Bank of Canada:
   immutable content-addressed raw snapshots, schema and quality checks, cross-source FX
   verification, and an exchange-calendar audit.

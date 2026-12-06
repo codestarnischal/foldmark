@@ -4,7 +4,7 @@ The service is the only path from the API to the engine. It never submits to a b
 adapter exists), and chat output can only create drafts. State changes need an explicit command
 with ``confirm=True`` where the product requires a confirmation.
 
-Simulated time: the fixture market covers 2026-01-05..2026-04-06. Each user's Practice account has
+Simulated time: the fixture market covers 2026-01-05..2026-04-07. Each user's Practice account has
 a demo clock (a session index). ``advance`` is the calendar-aware job: it moves the clock to the
 next session's decision time, processes due simulator events, then evaluates the user's active
 rules once for that session.
@@ -128,8 +128,8 @@ class FoldmarkService:
                  for pid, p in sorted(st.plans.items())]
         return {"mode": "PRACTICE", "evidence": "SYNTHETIC", "clock": c.__dict__ | {"at": c.at.isoformat()},
                 "account_version": st.version, "paused": st.paused, "valuation": val, "open_orders": open_orders,
-                "rules": rules, "plans": plans, "fees": st.fees, "sources": self._sources(c.at),
-                "limitations": LIMITATIONS}
+                "rules": rules, "plans": plans, "fees": st.fees, "instruments": self._instruments(),
+                "sources": self._sources(c.at), "limitations": LIMITATIONS}
 
     def scan(self, user: str) -> dict[str, Any]:
         c = self.clock(user)
@@ -139,7 +139,14 @@ class FoldmarkService:
         return {"as_of": c.at.isoformat(), "model_id": "fixture-momentum-v1",
                 "model_note": "SYNTHETIC-only illustrative model; not validated; blocked on real data",
                 "horizon_sessions": decisions.MOMENTUM_WINDOW, "universe_counts": counts, "instruments": rows,
+                "names": self._instruments(), "forecast_range": None,
+                "forecast_range_note": "unavailable: no calibrated forecast distribution is validated",
                 "sources": self._sources(c.at), "limitations": LIMITATIONS}
+
+    def _instruments(self) -> dict[str, dict[str, str]]:
+        return {iid: {"symbol": i.symbol, "name": i.name, "currency": i.currency.value,
+                      "asset_class": i.asset_class, "synthetic": str(i.synthetic).lower()}
+                for iid, i in sorted(self.engine.market.instruments.items())}
 
     def _order_view(self, o: Any) -> dict[str, Any]:
         return {"order_id": o.order_id, "instrument_id": o.instrument_id, "side": o.side, "status": o.status,
@@ -186,8 +193,43 @@ class FoldmarkService:
             if e["kind"] == "DECISION_RECORDED" and e["payload"]["decision_id"] == decision_id:
                 p = e["payload"]
                 return {"decision_id": decision_id, "text": explain(p), "record": p,
-                        "status": self._proposal_status(user, p)}
+                        "status": self._proposal_status(user, p), "execution": self._execution(user, p)}
         raise ServiceError("NOT_FOUND", "no such decision", 404)
+
+    def _execution(self, user: str, rec: dict[str, Any]) -> dict[str, Any]:
+        """What actually happened for a decision: its orders (with fills), FX and plan status."""
+        st = self._state(user)
+        dec = rec["decision_id"]
+        evs = self._events(user)
+        orders = []
+        for o in sorted(st.orders.values(), key=lambda o: o.submitted_at):
+            if o.decision_id != dec:
+                continue
+            v = self._order_view(o)
+            v["fills"] = [e["payload"] for e in evs if e["kind"] == "FILL" and e["payload"]["order_id"] == o.order_id]
+            orders.append(v)
+        plan = next(((pid, p) for pid, p in st.plans.items() if p["decision_id"] == dec), None)
+        fx = [e["payload"] for e in evs if e["kind"] == "FX_CONVERTED" and plan and e["payload"].get("plan_id") == plan[0]]
+        blocked = [e["payload"]["reasons"] for e in evs
+                   if e["kind"] == "POLICY_BLOCKED" and e["payload"].get("decision_id") == dec]
+        return {"orders": orders, "fx": fx, "policy_blocks": blocked,
+                "plan_id": plan[0] if plan else None,
+                "plan_status": self.engine.plan_status(st, plan[0]) if plan else None,
+                "simulated": True, "broker": "simulator", "real_orders_sent": 0}
+
+    def proposals(self, user: str) -> dict[str, Any]:
+        """Recorded decisions, newest first, with their current status (for Today and Agent)."""
+        out = []
+        for e in reversed(self._events(user)):
+            if e["kind"] != "DECISION_RECORDED":
+                continue
+            p = e["payload"]
+            out.append({"decision_id": p["decision_id"], "rule_id": p["rule_id"], "action": p["action"],
+                        "as_of": p["as_of"], "observed_weight": p.get("observed_weight"),
+                        "reasons": p.get("reasons", []), "plan": p.get("plan"),
+                        "proposal_expires_at": p.get("proposal_expires_at"),
+                        "status": self._proposal_status(user, p)})
+        return {"proposals": out[:50], "mode": "PRACTICE"}
 
     # -- chat (read-only queries and drafts) -----------------------------------------------------
     def ask(self, user: str, message: str) -> dict[str, Any]:
@@ -202,8 +244,9 @@ class FoldmarkService:
             st = self._state(user)
             return base | {"answer": ("Your Practice account is paused." if st.paused else
                                       "Use Pause on the Agent tab. Pausing blocks new simulated orders; "
-                                      "orders already open are shown separately and are rejected at their "
-                                      "next simulated execution. Chat cannot change your account."),
+                                      "orders already open are shown separately and are stopped at their "
+                                      "next simulated execution (fills already made stand). Chat cannot "
+                                      "change your account."),
                            "facts": {"paused": st.paused}}
         if intent.kind == "PORTFOLIO":
             pf = self.portfolio(user)
@@ -285,7 +328,7 @@ class FoldmarkService:
         if approval not in ("REVIEW_FIRST", "AUTOMATIC"):
             raise ServiceError("INVALID_APPROVAL", "approval must be REVIEW_FIRST or AUTOMATIC")
         d = self.store.get_draft(user, draft_id)
-        c = self.clock(user)
+        self.clock(user)  # requires a Practice account (raises NO_PRACTICE_ACCOUNT)
         st = self._state(user)
         draft = d["params"]
         cur = st.rules.get(d["rule_id"])
@@ -293,9 +336,10 @@ class FoldmarkService:
             return self.portfolio(user)  # idempotent retry
         if (cur["version"] if cur else None) != draft["base_version"]:
             raise ServiceError("DRAFT_OUTDATED", "the rule changed since this draft; ask for a new draft", 409)
+        at = self._now(user)
         self.engine.consent_rule(user, ACCOUNT, d["rule_id"], int(draft["version"]),
                                  draft["params"],
-                                 expires_at=c.at + timedelta(days=int(draft["expires_after_days"])), at=c.at,
+                                 expires_at=at + timedelta(days=int(draft["expires_after_days"])), at=at,
                                  approval=approval)
         self.store.mark_draft(draft_id, "CONSENTED")
         return self.portfolio(user)

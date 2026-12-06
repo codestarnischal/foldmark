@@ -259,5 +259,19 @@ references them, and `axiom fixture verify` passes on the regenerated manifest.
 - a per-user demo clock;
 - journal and decision explanations.
 
-It runs on loopback only (`uv run axiom serve`). `tests/integration/test_api.py` has 15 tests. The
-mobile client has not been started, so P1 is not met.
+It runs on loopback only (`uv run axiom serve`). `tests/integration/test_api.py` has 15 tests.
+
+**P1 client.** `apps/mobile` is an Expo app (React Native, with react-native-web for the browser).
+`scripts/e2e_mobile.sh` runs it end to end: it starts the API on a fresh data directory, exports
+the web build, and drives the onboarding-to-receipt journey in headless Chromium with on-screen
+checks. P1 is met for the web build. Native builds have not been exercised.
+
+Problems the end-to-end run caught, all fixed:
+- react-native-web ignores `accessibilityState`, so disabled buttons, selected tabs and checked
+  radios were not exposed to assistive technology. They now use `disabled` and `aria-*`.
+- Before the FX step, the receipt showed "Simulated costs $0.00". It now shows the labelled
+  estimate until an actual cost exists.
+- Pushed screens hid the tab bar.
+- The chat parser rejected the design's own example ("Could $2,000 become $100,000 in a
+  year?").
+- `consent` committed at the clock time instead of the latest event time.
