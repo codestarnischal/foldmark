@@ -1,0 +1,15 @@
+{
+  "evidence_class": "SYNTHETIC: validates engine behaviour; no empirical market evidence",
+  "files": {
+    "README.md": "27c3cb85f204451cbd31280195a44bac364b3d6086f23dad21b309d4f865088c",
+    "bars.csv": "639876d715ed17336a36da3abf1c5c7dd6f64908d23fa5fe724e7a6bd7bf2a5f",
+    "calendar.csv": "f457e7f91369e570bafaf83285ec344920c5712ec00fa9ab93fd8df76a9baad2",
+    "expected.yaml": "70abca34eea11c50782aad00892687c206602703bfceb6ba6f26b0befbecc3bb",
+    "fx.csv": "101b657c480bd2147b58b28060243457b44a8e15570d313347a19167c76479cf",
+    "instruments.csv": "71c1f604d35cbb69af9ee88d7b9a85276c5aad256af7ad080fd4eec9b52a905a"
+  },
+  "fixture_id": "synthetic_market_v1",
+  "generator": "axiom.execution.fixtures",
+  "generator_version": "1",
+  "synthetic": true
+}

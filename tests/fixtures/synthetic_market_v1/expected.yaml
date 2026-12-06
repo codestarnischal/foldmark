@@ -1,0 +1,97 @@
+# Hand-computed expected outcomes for the E1 acceptance run (SYNTHETIC fixture).
+# Every number below is derived by hand from the fixture definitions (README.md) and the cost
+# assumptions; the acceptance run compares the engine's ledger against these values.
+fixture: synthetic_market_v1
+cost_assumptions:
+  ETF: {half_spread_bps: 0, slippage_bps: 0}
+  EQUITY: {half_spread_bps: 4, slippage_bps: 10}      # fill = close x (1 +/- 0.0014), adverse tick rounding
+  commission: "0.00"
+  fx_fee: "max(CAD 0.30, 0.10% of CAD amount)"
+  reserve_buffer: "2% on quantity buys"
+  settlement: "T+1 sessions; sale proceeds unsettled until the next session's open"
+  participation: "10% of event volume"
+
+onboarding:
+  tenant: demo-user
+  account: sample-onboarding
+  seed_session: 0                      # 2026-01-05, 17:00 ET
+  seed_positions: {"syn:us-broad": "57", "syn:ca-broad": "34.4"}
+  # US ETF: USD 16.00 x USDCAD 1.25 = CAD 20.00/share; 57 x 20.00 = 1140.00
+  # CA ETF: CAD 25.00; 34.4 x 25.00 = 860.00; total 2000.00; US weight 0.57
+  initial_total_cad: "2000.00"
+  initial_us_weight: "0.5700"
+  rule: {rule_id: drift-us-50, version: 1, target_weight: "0.50", upper_band: "0.55"}
+  decision_session: 1                  # 2026-01-06 17:00 ET: 0.57 > 0.55 -> REBALANCE
+  # sell value = 1140.00 - 0.50 x 2000.00 = 140.00 -> 140.00 / 20.00 = 7 shares
+  sell_quantity: "7"
+  after_sell_fill:                     # session 2 close (2026-01-07): 7 x USD 16.00 = USD 112.00
+    session: 2
+    positions: {"syn:us-broad": "50", "syn:ca-broad": "34.4"}
+    cash: {USD: {available: "0.00", reserved: "0.00", unsettled: "112.00"}}
+    plan_status: WAITING_SETTLEMENT
+    sell_fill_session: 2               # decided after s1 close -> first eligible event is s2 close
+    total_cad: "2000.00"               # 1000.00 + 860.00 + 112.00 x 1.25
+  after_settlement_and_buy:            # session 3 (2026-01-08): settle 09:30 ET, FX, buy at close
+    session: 3
+    fx: {from: "USD 112.00", gross_cad: "140.00", fee_cad: "0.30", net_cad: "139.70"}
+    buy: {instrument: "syn:ca-broad", notional: "139.70", price: "25.00", quantity: "5.588"}
+    positions: {"syn:us-broad": "50", "syn:ca-broad": "39.988"}
+    cash: {CAD: {available: "0.00", reserved: "0.00", unsettled: "0.00"},
+           USD: {available: "0.00", reserved: "0.00", unsettled: "0.00"}}
+    total_cad: "1999.70"               # 1000.00 + 39.988 x 25.00 (= 999.70)
+    us_value_cad: "1000.00"
+    us_weight: "0.500075"              # 1000.00 / 1999.70 -> about 50.01%
+    fees_cad: "0.30"
+    plan_status: COMPLETED
+    settlement_at_utc: "2026-01-08T14:30:00+00:00"   # s3 open, 09:30 ET
+    buy_fill_session: 3
+    # settlement must precede the FX conversion, which must precede the buy order and its fill
+    event_order: [FILL, SETTLEMENT, FX_CONVERTED, ORDER_SUBMITTED, FILL]
+  identity: "2000.00 (start) + 0.00 (market P&L) - 0.30 (costs) = 1999.70"
+
+practice_scan:
+  tenant: demo-user
+  account: practice-scan
+  deposit_cad: "1000.00"               # session 0
+  rule: {rule_id: scan-momentum, version: 1, model_id: fixture-momentum-v1, min_edge: "0.0010",
+         max_order_value: "250", max_position_weight: "0.30", max_new_positions: 1}
+  candidate_decision:                  # session 40, 2026-03-03 17:00 ET
+    session: 40
+    universe_counts: {requested: 8, unknown: 1, available: 6, eligible: 6, stale: 1, fresh: 5, shortlisted: 1}
+    stale_block: {instrument: "syn:beta", reason: STALE_QUOTE, age_sessions: 3}   # last bar s37
+    # ALPHA: close s40 12.50, s20 10.50 -> momentum 0.190476; expected = 0.1 x 0.190476 = 0.019048
+    # costs round trip = 2 x 14 bps = 0.0028; net 0.016248 > 0.0010 -> CANDIDATE
+    candidate: {instrument: "syn:alpha", status: CANDIDATE, expected_net_20: "0.016248"}
+    # GAMMA: close s40 15.20, s20 15.00 -> momentum 0.013333; expected 0.001333 > 0.0010 before
+    # costs, but 0.001333 - 0.0028 = -0.001467 after the round trip -> COST_EXCEEDS_EDGE
+    cost_exceeds_edge: {instrument: "syn:gamma", expected_gross_20: "0.001333", expected_net_20: "-0.001467"}
+    edge_below_minimum: ["syn:ca-broad", "syn:thin", "syn:us-broad"]           # flat: 0 <= 0.0010
+    # est fill = ceil_tick(12.50 x 1.0014 = 12.5175) = 12.52; budget = min(250, 0.30 x 1000, 1000) = 250
+    # quantity = floor(250 / 12.52 = 19.97) = 19; reserve = ceil_cent(19 x 12.52 x 1.02 = 242.6376) = 242.64
+    order: {instrument: "syn:alpha", side: BUY, quantity: "19", est_price: "12.52", reserve: "242.64"}
+    cash_after_accept: {CAD: {available: "757.36", reserved: "242.64", unsettled: "0.00"}}
+  after_fill:                          # session 41 close 12.51 -> ceil_tick(12.51 x 1.0014 = 12.527514) = 12.53
+    session: 41
+    fill: {quantity: "19", price: "12.53", value: "238.07", slippage_cost: "0.38"}
+    # reserve 242.64 - 238.07 = 4.57 released -> available 757.36 + 4.57 = 761.93
+    cash: {CAD: {available: "761.93", reserved: "0.00", unsettled: "0.00"}}
+    positions: {"syn:alpha": "19"}
+    fill_session: 41                   # decided after s40 close -> s41 close, never s40
+  no_trade_decision:                   # session 60, 2026-03-31 17:00 ET
+    session: 60
+    action: ABSTAIN
+    # ALPHA (held): 12.70 / 12.50 - 1 = 0.016 -> expected 0.0016 - 0.0028 = -0.0012 -> HOLD
+    held: {instrument: "syn:alpha", status: HOLD, expected_net_20: "-0.001200"}
+    # GAMMA: 15.40 / 15.20 - 1 = 0.013158 -> expected 0.001316 > 0.0010; net 0.001316 - 0.0028 = -0.001484
+    cost_exceeds_edge: {instrument: "syn:gamma", expected_gross_20: "0.001316", expected_net_20: "-0.001484"}
+    universe_counts: {requested: 8, unknown: 1, available: 6, eligible: 6, stale: 1, fresh: 5, shortlisted: 0}
+    orders: 0
+    cash: {CAD: {available: "761.93", reserved: "0.00", unsettled: "0.00"}}
+    positions: {"syn:alpha": "19"}
+    total_cad: "1003.23"               # 19 x 12.70 = 241.30 + 761.93
+
+restart:
+  # Re-open the same ledger file in a new engine: replayed state hashes equal the stored
+  # snapshots, balances equal the values above, and re-running the simulator to the last
+  # fixture session appends no events (idempotent).
+  appended_events_on_rerun: 0

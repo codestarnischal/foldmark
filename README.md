@@ -4,19 +4,54 @@ A reproducible, auditable quantitative research engine for an individual Canadia
 **Research / paper mode only. It cannot place orders.** Nothing here is investment advice, and
 no method guarantees profits. Holding cash and passive portfolios are legitimate outcomes.
 
-Governing specification: [CLAUDE.md](CLAUDE.md). Current evidence: [docs/VALIDATION_REPORT.md](docs/VALIDATION_REPORT.md).
+Governing specifications:
+- [CLAUDE.md](CLAUDE.md): the Foldmark product brief and build order.
+- [reference/AXIOM_ORIGINAL.md](reference/AXIOM_ORIGINAL.md): the original AXIOM research mandate and safety controls, which still apply.
+- [docs/AXIOM_BUILD_SPEC.md](docs/AXIOM_BUILD_SPEC.md): the gates E0–E3, P1–P3.
+
+Current evidence: [docs/VALIDATION_REPORT.md](docs/VALIDATION_REPORT.md) and [docs/GATES.md](docs/GATES.md).
 
 ## Quick start
 ```bash
 uv sync                      # locked dependencies (uv.lock)
+scripts/verify.sh            # offline: lint, types, tests, fixture, backtest, scan, acceptance, replay
 uv run pytest -q             # synthetic, deterministic test suite
+```
+
+Engine slice on the SYNTHETIC fixture (no network, keys or broker; writes only to a ledger you name
+or a temporary one):
+```bash
+uv run axiom fixture verify                       # manifest hashes + byte-exact regeneration
+uv run axiom scan --session 40                    # universe counts, forecasts, reason codes
+uv run axiom backtest                             # cash / buy-and-hold / equal weight / momentum
+uv run axiom acceptance --db /tmp/e1.sqlite --explain   # E1 known answers (refuses an existing file)
+uv run axiom replay --db /tmp/e1.sqlite           # verify hash chain, replay, reconcile snapshots
+uv run axiom explain --db /tmp/e1.sqlite --decision dec-…
+```
+
+Practice API (P1 service, SYNTHETIC fixture, simulated money; loopback only):
+```bash
+uv run axiom serve                                # http://127.0.0.1:8787, data in var/foldmark-demo
+curl -s http://127.0.0.1:8787/v1/health           # {"live_trading": false, ...}
+```
+Sign-in codes go to a local demo mailbox (`GET /v1/dev/mailbox?email=…`), which exists only when
+`FOLDMARK_ENV=demo`. The mobile client is not built yet.
+
+Real-data research (needs network):
+```bash
 uv run axiom ingest          # download free data into the immutable raw store (needs network)
 uv run axiom integrity       # cross-source integrity audit -> docs/DATA_INTEGRITY.md
 uv run axiom verify-raw      # re-hash raw snapshots
 uv run axiom run EXP-0001    # run a committed preregistered experiment (records holdout access)
 ```
 
-## What exists (M0–M2 gates met; M3 started)
+## What exists (M0–M2 gates met; M3 started; Foldmark E0–E1 met on the fixture)
+* Foldmark engine slice (`src/axiom/execution/`): Decimal-cent ledger with a hash chain and
+  restart reconciliation, a paper simulator, a policy gate rerun at execution, a drift-rebalance
+  rule and an illustrative momentum scan. Status by gate: [docs/GATES.md](docs/GATES.md).
+* Foldmark Practice API (`src/axiom/api/`): email-code sign-in, sample portfolio, deterministic
+  chat, versioned rule consent, review-first proposals, pause, orders and journal, over the same
+  engine. P1 is not met until the mobile client runs against it.
 * Provenance-carrying data layer for the Kenneth French library, FRED and Bank of Canada:
   immutable content-addressed raw snapshots, schema and quality checks, cross-source FX
   verification, and an exchange-calendar audit.

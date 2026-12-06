@@ -1,0 +1,8 @@
+instrument_id,symbol,name,mic,currency,asset_class,fractional,tick,synthetic
+syn:us-broad,SAMPLE-US,Sample US ETF,XNYS,USD,ETF,false,0.01,true
+syn:ca-broad,SAMPLE-CA,Sample Canadian ETF,XTSE,CAD,ETF,true,0.01,true
+syn:alpha,ALPHA,Synthetic Alpha Corp,XTSE,CAD,EQUITY,false,0.01,true
+syn:beta,BETA,Synthetic Beta Corp,XTSE,CAD,EQUITY,false,0.01,true
+syn:gamma,GAMMA,Synthetic Gamma Corp,XTSE,CAD,EQUITY,false,0.01,true
+syn:delta,DELTA,Synthetic Delta Corp (no data),XTSE,CAD,EQUITY,false,0.01,true
+syn:thin,THIN,Synthetic Thin Corp (low volume),XTSE,CAD,EQUITY,false,0.01,true

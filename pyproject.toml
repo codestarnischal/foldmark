@@ -13,13 +13,23 @@ dependencies = [
     "pydantic>=2.7",
     "requests>=2.32",
     "exchange-calendars>=4.5",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
 ]
 
 [project.scripts]
 axiom = "axiom.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "pandas-stubs", "types-PyYAML", "types-requests"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "mypy>=1.10",
+    "pandas-stubs",
+    "types-PyYAML",
+    "types-requests",
+    "httpx>=0.27",
+]
 
 [build-system]
 requires = ["hatchling"]

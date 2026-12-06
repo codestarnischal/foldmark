@@ -1,0 +1,209 @@
+"""Product state for the Practice demo: users, email codes, sessions, rule drafts, demo clock.
+
+Financial events live in the execution ledger (``axiom.execution.ledger``), never here.
+
+Email codes are single use, expire, allow a bounded number of attempts and sends, and are stored
+only as an HMAC-SHA256 verifier keyed by a per-installation secret. Session tokens are random and
+stored only as SHA-256 digests. The local mailbox is a demo dependency (refused in production by
+``Settings.validate``).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+DDL = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS login_codes (
+    code_id TEXT PRIMARY KEY, email TEXT NOT NULL, verifier TEXT NOT NULL, created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS codes_by_email ON login_codes (email, created_at);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_digest TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS mailbox (
+    message_id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, subject TEXT NOT NULL,
+    body TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rule_drafts (
+    draft_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, rule_id TEXT NOT NULL, payload TEXT NOT NULL,
+    created_at TEXT NOT NULL, status TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS demo_clock (user_id TEXT PRIMARY KEY, session_index INTEGER NOT NULL);
+"""
+
+EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,63}$")
+
+
+class AuthError(Exception):
+    def __init__(self, code: str, message: str, status: int = 400) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status = status
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _iso(t: datetime) -> str:
+    return t.astimezone(UTC).isoformat()
+
+
+def normalize_email(email: str) -> str:
+    e = email.strip().lower()
+    if not EMAIL_RE.match(e):
+        raise AuthError("INVALID_EMAIL", "enter a valid email address")
+    return e
+
+
+class ProductStore:
+    def __init__(self, path: Path, *, code_ttl: int, max_attempts: int, max_sends_per_hour: int,
+                 session_ttl: int, mailbox: str, clock: Any = _now) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.executescript(DDL)
+        self.code_ttl, self.max_attempts, self.max_sends = code_ttl, max_attempts, max_sends_per_hour
+        self.session_ttl, self.mailbox = session_ttl, mailbox
+        self.clock = clock
+        row = self.conn.execute("SELECT value FROM meta WHERE key='verifier_secret'").fetchone()
+        if row is None:  # per-installation secret for the local demo (a hosted pilot needs a KMS)
+            self.conn.execute("INSERT INTO meta VALUES ('verifier_secret', ?)", (secrets.token_hex(32),))
+            row = self.conn.execute("SELECT value FROM meta WHERE key='verifier_secret'").fetchone()
+        self._secret = bytes.fromhex(row[0])
+
+    def close(self) -> None:
+        self.conn.close()
+
+    @contextmanager
+    def _tx(self) -> Iterator[sqlite3.Connection]:
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield self.conn
+            self.conn.execute("COMMIT")
+        except BaseException:
+            self.conn.execute("ROLLBACK")
+            raise
+
+    def _verifier(self, code_id: str, email: str, code: str) -> str:
+        return hmac.new(self._secret, f"{code_id}:{email}:{code}".encode(), hashlib.sha256).hexdigest()
+
+    # -- email codes ---------------------------------------------------------------------------
+    def request_code(self, email: str) -> None:
+        """Issue a code. The response never reveals whether an account exists."""
+        e = normalize_email(email)
+        now = self.clock()
+        with self._tx() as c:
+            sent = c.execute("SELECT COUNT(*) FROM login_codes WHERE email=? AND created_at>?",
+                             (e, _iso(now - timedelta(hours=1)))).fetchone()[0]
+            if sent >= self.max_sends:
+                raise AuthError("RATE_LIMITED", "too many codes requested; try again later", 429)
+            c.execute("UPDATE login_codes SET used=1 WHERE email=? AND used=0", (e,))  # supersede
+            code = f"{secrets.randbelow(10**6):06d}"
+            code_id = secrets.token_hex(8)
+            c.execute("INSERT INTO login_codes VALUES (?,?,?,?,?,0,0)",
+                      (code_id, e, self._verifier(code_id, e, code), _iso(now),
+                       _iso(now + timedelta(seconds=self.code_ttl))))
+            if self.mailbox == "local":
+                c.execute("INSERT INTO mailbox (email, subject, body, created_at) VALUES (?,?,?,?)",
+                          (e, "Your Foldmark code", f"Your Foldmark sign-in code is {code}. "
+                           f"It expires in {self.code_ttl // 60} minutes.", _iso(now)))
+
+    def verify_code(self, email: str, code: str) -> tuple[str, str, bool]:
+        """Return (session_token, user_id, created_new_user). Single use; bounded attempts.
+
+        The attempt counter is committed even when the code is wrong (the error is raised only
+        after the transaction commits), so retries cannot exceed ``max_attempts``.
+        """
+        e = normalize_email(email)
+        code = code.strip()
+        now = self.clock()
+        result: tuple[str, str, bool] | None = None
+        with self._tx() as c:
+            row = c.execute("SELECT code_id, verifier, expires_at, attempts FROM login_codes "
+                            "WHERE email=? AND used=0 ORDER BY created_at DESC LIMIT 1", (e,)).fetchone()
+            if row is not None:
+                code_id, verifier, expires_at, attempts = row
+                if datetime.fromisoformat(expires_at) <= now or attempts >= self.max_attempts:
+                    c.execute("UPDATE login_codes SET used=1 WHERE code_id=?", (code_id,))
+                else:
+                    ok = re.fullmatch(r"\d{6}", code) is not None and hmac.compare_digest(
+                        verifier, self._verifier(code_id, e, code))
+                    spent = ok or attempts + 1 >= self.max_attempts
+                    c.execute("UPDATE login_codes SET attempts=attempts+1, used=? WHERE code_id=?",
+                              (1 if spent else 0, code_id))
+                    if ok:
+                        u = c.execute("SELECT user_id FROM users WHERE email=?", (e,)).fetchone()
+                        created = u is None
+                        user_id = f"u_{secrets.token_hex(8)}" if created else str(u[0])
+                        if created:
+                            c.execute("INSERT INTO users VALUES (?,?,?)", (user_id, e, _iso(now)))
+                        token = secrets.token_urlsafe(32)
+                        c.execute("INSERT INTO sessions VALUES (?,?,?,?,0)",
+                                  (hashlib.sha256(token.encode()).hexdigest(), user_id, _iso(now),
+                                   _iso(now + timedelta(seconds=self.session_ttl))))
+                        result = (token, user_id, created)
+        if result is None:
+            raise AuthError("INVALID_OR_EXPIRED_CODE", "that code is not valid; request a new one", 401)
+        return result
+
+    def session_user(self, token: str) -> str:
+        row = self.conn.execute("SELECT user_id, expires_at, revoked FROM sessions WHERE token_digest=?",
+                                (hashlib.sha256(token.encode()).hexdigest(),)).fetchone()
+        if row is None or row[2] or datetime.fromisoformat(row[1]) <= self.clock():
+            raise AuthError("UNAUTHENTICATED", "sign in again", 401)
+        return str(row[0])
+
+    def logout(self, token: str) -> None:
+        self.conn.execute("UPDATE sessions SET revoked=1 WHERE token_digest=?",
+                          (hashlib.sha256(token.encode()).hexdigest(),))
+
+    def user_email(self, user_id: str) -> str:
+        row = self.conn.execute("SELECT email FROM users WHERE user_id=?", (user_id,)).fetchone()
+        return str(row[0]) if row else ""
+
+    def mailbox_latest(self, email: str) -> dict[str, str] | None:
+        if self.mailbox != "local":
+            return None
+        row = self.conn.execute("SELECT subject, body, created_at FROM mailbox WHERE email=? "
+                                "ORDER BY message_id DESC LIMIT 1", (normalize_email(email),)).fetchone()
+        return None if row is None else {"subject": row[0], "body": row[1], "created_at": row[2]}
+
+    # -- rule drafts (never change account state) ----------------------------------------------
+    def save_draft(self, user_id: str, rule_id: str, payload: dict[str, Any]) -> str:
+        """Idempotent: the same user, rule and content always yield the same draft id."""
+        body = json.dumps(payload, sort_keys=True)
+        draft_id = "draft-" + hashlib.sha256(f"{user_id}|{rule_id}|{body}".encode()).hexdigest()[:12]
+        self.conn.execute("INSERT OR IGNORE INTO rule_drafts VALUES (?,?,?,?,?,?)",
+                          (draft_id, user_id, rule_id, body, _iso(self.clock()), "DRAFT"))
+        return draft_id
+
+    def get_draft(self, user_id: str, draft_id: str) -> dict[str, Any]:
+        row = self.conn.execute("SELECT rule_id, payload, status FROM rule_drafts WHERE draft_id=? AND user_id=?",
+                                (draft_id, user_id)).fetchone()
+        if row is None:  # another user's draft is indistinguishable from a missing one
+            raise AuthError("NOT_FOUND", "no such draft", 404)
+        return {"draft_id": draft_id, "rule_id": row[0], "params": json.loads(row[1]), "status": row[2]}
+
+    def mark_draft(self, draft_id: str, status: str) -> None:
+        self.conn.execute("UPDATE rule_drafts SET status=? WHERE draft_id=?", (status, draft_id))
+
+    # -- demo clock (simulated market session for this user's Practice account) ----------------
+    def clock_session(self, user_id: str) -> int | None:
+        row = self.conn.execute("SELECT session_index FROM demo_clock WHERE user_id=?", (user_id,)).fetchone()
+        return None if row is None else int(row[0])
+
+    def set_clock(self, user_id: str, session_index: int) -> None:
+        self.conn.execute("INSERT INTO demo_clock VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET "
+                          "session_index=excluded.session_index", (user_id, session_index))

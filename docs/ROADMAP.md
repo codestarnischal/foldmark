@@ -1,6 +1,8 @@
 # Roadmap and milestone gates
 
-Gate evidence lives in docs/VALIDATION_REPORT.md. A milestone is not complete because files exist.
+Gate evidence lives in docs/VALIDATION_REPORT.md (research milestones M0–M6, from
+reference/AXIOM_ORIGINAL.md) and docs/GATES.md (Foldmark gates E0–E3, P1–P3, from
+docs/AXIOM_BUILD_SPEC.md). A milestone is not complete because files exist.
 
 | Milestone | Status | Evidence / blocker |
 |---|---|---|

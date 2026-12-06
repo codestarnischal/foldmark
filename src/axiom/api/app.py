@@ -1,0 +1,188 @@
+"""Foldmark Practice API (v1). Local demo service over the synthetic fixture.
+
+Every private route requires ``Authorization: Bearer <token>`` from the email-code flow and acts
+only on the caller's own Practice account. Errors are ``{"error": {code, message, recovery}}``.
+There is no route that reaches a broker, places a live order or reads broker credentials.
+
+Run: ``uv run axiom serve`` (binds 127.0.0.1).
+"""
+
+# No ``from __future__ import annotations`` here: FastAPI must resolve the ``User`` dependency alias,
+# which is local to create_app, from real annotation objects rather than strings.
+import threading
+from collections.abc import Callable
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, Header, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from axiom.api.config import Settings
+from axiom.api.service import FoldmarkService, ServiceError
+from axiom.api.store import AuthError
+from axiom.execution.engine import EngineError
+from axiom.execution.ledger import ReconciliationError
+
+API_VERSION = "1.0.0"
+
+
+class EmailBody(BaseModel):
+    email: str = Field(max_length=320)
+
+
+class VerifyBody(BaseModel):
+    email: str = Field(max_length=320)
+    code: str = Field(max_length=12)
+
+
+class AskBody(BaseModel):
+    message: str = Field(min_length=1, max_length=500)
+
+
+class ConsentBody(BaseModel):
+    draft_id: str = Field(max_length=64)
+    approval: str = Field(pattern=r"^(REVIEW_FIRST|AUTOMATIC)$")
+    confirm: bool = False
+
+
+class ConfirmBody(BaseModel):
+    confirm: bool = False
+
+
+class AdvanceBody(BaseModel):
+    sessions: int = Field(default=1, ge=1, le=10)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    svc = FoldmarkService(settings)
+    app = FastAPI(title="Foldmark Practice API", version=API_VERSION,
+                  description="Demo service on a SYNTHETIC fixture. Simulated money only.")
+    app.state.service = svc
+    lock = threading.RLock()  # one writer at a time: the demo serialises all account operations
+
+    def run(fn: Callable[[], Any]) -> Any:
+        with lock:
+            return fn()
+    # The Expo web client runs on a different localhost port during development.
+    app.add_middleware(CORSMiddleware, allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
+                       allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+
+    @app.exception_handler(ServiceError)
+    async def _svc_err(_: Request, e: ServiceError) -> JSONResponse:
+        return JSONResponse({"error": {"code": e.code, "message": str(e), "recovery": e.recovery}}, e.status)
+
+    @app.exception_handler(AuthError)
+    async def _auth_err(_: Request, e: AuthError) -> JSONResponse:
+        return JSONResponse({"error": {"code": e.code, "message": str(e), "recovery": ""}}, e.status)
+
+    @app.exception_handler(ReconciliationError)
+    async def _recon_err(_: Request, e: ReconciliationError) -> JSONResponse:
+        # Fail closed: the ledger did not reconcile; nothing further is processed for the account.
+        return JSONResponse({"error": {"code": "RECONCILIATION_FAILED", "message": "account ledger failed its "
+                                       "integrity check; actions are blocked", "recovery": "contact support"}}, 503)
+
+    @app.exception_handler(EngineError)
+    async def _engine_err(_: Request, e: EngineError) -> JSONResponse:
+        return JSONResponse({"error": {"code": "ENGINE_REFUSED", "message": str(e), "recovery": ""}}, 409)
+
+    def user(authorization: Annotated[str | None, Header()] = None) -> str:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise AuthError("UNAUTHENTICATED", "sign in first", 401)
+        token = authorization.removeprefix("Bearer ").strip()
+        return str(run(lambda: svc.store.session_user(token)))
+
+    User = Annotated[str, Depends(user)]
+
+    @app.get("/v1/health")
+    def health() -> dict[str, Any]:
+        return {"status": "ok", "api_version": API_VERSION, "environment": settings.environment,
+                "mode": "PRACTICE", "evidence": "SYNTHETIC", "live_trading": False}
+
+    # -- auth ------------------------------------------------------------------------------------
+    @app.post("/v1/auth/request-code")
+    def request_code(body: EmailBody) -> dict[str, Any]:
+        return run(lambda: svc.request_code(body.email))
+
+    @app.post("/v1/auth/verify")
+    def verify(body: VerifyBody) -> dict[str, Any]:
+        return run(lambda: svc.verify_code(body.email, body.code))
+
+    @app.post("/v1/auth/logout")
+    def logout(authorization: Annotated[str | None, Header()] = None) -> dict[str, str]:
+        if authorization and authorization.startswith("Bearer "):
+            token = authorization.removeprefix("Bearer ").strip()
+            run(lambda: svc.store.logout(token))
+        return {"status": "SIGNED_OUT"}
+
+    if settings.mailbox == "local" and settings.environment == "demo":
+
+        @app.get("/v1/dev/mailbox")
+        def mailbox(email: str) -> dict[str, Any]:
+            """Demo-only local inbox (refused outside environment=demo by Settings.validate)."""
+            return {"message": run(lambda: svc.store.mailbox_latest(email)), "warning": "local demo mailbox"}
+
+    # -- Practice account ------------------------------------------------------------------------
+    @app.post("/v1/practice/sample")
+    def sample(u: User) -> dict[str, Any]:
+        return run(lambda: svc.start_sample(u))
+
+    @app.get("/v1/portfolio")
+    def portfolio(u: User) -> dict[str, Any]:
+        return run(lambda: svc.portfolio(u))
+
+    @app.get("/v1/scan")
+    def scan(u: User) -> dict[str, Any]:
+        return run(lambda: svc.scan(u))
+
+    @app.post("/v1/ask")
+    def ask(body: AskBody, u: User) -> dict[str, Any]:
+        return run(lambda: svc.ask(u, body.message))
+
+    @app.post("/v1/rules/consent")
+    def consent(body: ConsentBody, u: User) -> dict[str, Any]:
+        return run(lambda: svc.consent(u, body.draft_id, body.approval, body.confirm))
+
+    @app.post("/v1/rules/{rule_id}/revoke")
+    def revoke(rule_id: str, u: User) -> dict[str, Any]:
+        return run(lambda: svc.revoke(u, rule_id))
+
+    @app.post("/v1/rules/{rule_id}/evaluate")
+    def evaluate(rule_id: str, u: User) -> dict[str, Any]:
+        return run(lambda: svc.evaluate(u, rule_id))
+
+    @app.post("/v1/proposals/{decision_id}/approve")
+    def approve(decision_id: str, body: ConfirmBody, u: User) -> dict[str, Any]:
+        return run(lambda: svc.approve(u, decision_id, body.confirm))
+
+    @app.post("/v1/practice/advance")
+    def advance(body: AdvanceBody, u: User) -> dict[str, Any]:
+        return run(lambda: svc.advance(u, body.sessions))
+
+    @app.post("/v1/account/pause")
+    def pause(u: User) -> dict[str, Any]:
+        return run(lambda: svc.pause(u))
+
+    @app.post("/v1/account/resume")
+    def resume(u: User) -> dict[str, Any]:
+        return run(lambda: svc.resume(u))
+
+    @app.get("/v1/orders")
+    def orders(u: User) -> dict[str, Any]:
+        return run(lambda: svc.orders(u))
+
+    @app.post("/v1/orders/{order_id}/cancel")
+    def cancel(order_id: str, u: User) -> dict[str, Any]:
+        return run(lambda: svc.cancel(u, order_id))
+
+    @app.get("/v1/journal")
+    def journal(u: User) -> dict[str, Any]:
+        return run(lambda: svc.journal(u))
+
+    @app.get("/v1/decisions/{decision_id}")
+    def decision(decision_id: str, u: User) -> dict[str, Any]:
+        return run(lambda: svc.explain(u, decision_id))
+
+    return app
+

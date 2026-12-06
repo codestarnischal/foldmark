@@ -19,3 +19,12 @@ artifacts/*
 # Never commit private portfolio/account information or risk limits containing personal capital.
 configs/risk.yaml
 configs/account*.yaml
+# Local Practice demo state (product DB, ledger): private per user, never committed.
+var/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+# Mobile client build outputs
+apps/mobile/node_modules/
+apps/mobile/.expo/
+apps/mobile/dist/

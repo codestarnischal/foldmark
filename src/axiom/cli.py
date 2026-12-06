@@ -1,10 +1,16 @@
-"""AXIOM command-line interface (research/paper only — there is no order submission command)."""
+"""AXIOM command-line interface (research/paper only — there is no order submission command).
+
+Engine-slice commands run on the SYNTHETIC fixture (tests/fixtures/synthetic_market_v1) and
+write only to a ledger file you name or to a temporary one; none can reach a broker.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import tempfile
+from pathlib import Path
 
 from axiom.paths import raw_dir, repo_root
 
@@ -62,6 +68,183 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
+FIXTURE = "tests/fixtures/synthetic_market_v1"
+
+
+def _fixture_dir(args: argparse.Namespace) -> Path:
+    return Path(args.dir) if getattr(args, "dir", None) else repo_root() / FIXTURE
+
+
+def _fixture_verify(args: argparse.Namespace) -> int:
+    from axiom.execution.fixtures import verify_fixture
+
+    d = _fixture_dir(args)
+    problems = verify_fixture(d)
+    print(
+        "\n".join(problems) if problems else f"{d}: manifest hashes and byte-exact regeneration OK"
+    )
+    return 1 if problems else 0
+
+
+def _fixture_regenerate(args: argparse.Namespace) -> int:
+    from axiom.execution.fixtures import generated_bytes
+
+    out = Path(args.out)
+    if out.exists():
+        print(f"refusing to write into existing path {out}; the committed fixture is immutable")
+        return 2
+    out.mkdir(parents=True)
+    for name, b in generated_bytes().items():
+        (out / name).write_bytes(b)
+    same = [n for n, b in generated_bytes().items() if (_fixture_dir(args) / n).read_bytes() == b]
+    print(f"wrote {len(same)} data files to {out}; identical to committed fixture: {sorted(same)}")
+    return 0
+
+
+def _acceptance(args: argparse.Namespace) -> int:
+    from axiom.execution.acceptance import explain, render, run_acceptance
+
+    with tempfile.TemporaryDirectory(prefix="axiom-e1-") as tmp:
+        db = Path(args.db) if args.db else Path(tmp) / "e1.sqlite"
+        rep = run_acceptance(db)
+        print(render(rep))
+        if args.explain:
+            print("\nNo-trade decision, explained from its stored record:")
+            print(explain(rep.decisions["no_trade"]))
+        if args.db:
+            print(f"\nledger kept at {db} (inspect with: axiom replay --db {db})")
+    return 0 if rep.passed else 1
+
+
+def _scan(args: argparse.Namespace) -> int:
+    from axiom.execution.acceptance import build_engine
+    from axiom.execution.decisions import scan_universe
+    from axiom.execution.fixtures import decision_time
+    from axiom.execution.state import AccountState
+
+    with tempfile.TemporaryDirectory(prefix="axiom-scan-") as tmp:
+        eng = build_engine(Path(tmp) / "scan.sqlite")
+        days = eng.market.session_dates
+        if not 0 <= args.session < len(days):
+            print(f"session must be in 0..{len(days) - 1}")
+            return 2
+        at = decision_time(days[args.session])
+        universe = args.universe or [*sorted(eng.market.instruments), "syn:omega"]
+        prm = {"universe": universe, "min_edge": args.min_edge}
+        rows, counts = scan_universe(eng, AccountState("scan", "cli", "DEMO"), prm, at)
+        eng.ledger.close()
+    print(
+        f"Scan as of {at.isoformat()} (SYNTHETIC fixture; model fixture-momentum-v1, not validated)"
+    )
+    print("  " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    for r in rows:
+        why = "; ".join(f"{c}: {t}" for c, t in r.get("reasons", []))
+        fc = (
+            (
+                f" mom20={r['momentum_20']} gross={r['expected_gross_20']} cost={r['est_round_trip_cost']}"
+                f" net={r['expected_net_20']}"
+            )
+            if "expected_net_20" in r
+            else ""
+        )
+        age = f" age={r['age_sessions']}" if "age_sessions" in r else ""
+        print(f"  {r['instrument_id']:<14} {r['status']:<11}{age}{fc}  [{why}]")
+    return 0
+
+
+def _backtest(args: argparse.Namespace) -> int:
+    from axiom.execution.fixture_backtest import render, run_fixture_backtest
+
+    out = run_fixture_backtest(_fixture_dir(args))
+    print(json.dumps(out, indent=2) if args.json else render(out))
+    return 0 if all(r["status"] == "OK" for r in out["results"]) else 1
+
+
+def _open_existing_ledger(path: str):  # type: ignore[no-untyped-def]
+    from axiom.execution.ledger import Ledger
+
+    p = Path(path)
+    if not p.is_file():
+        raise SystemExit(f"no ledger at {p}")
+    return Ledger(p)
+
+
+def _replay(args: argparse.Namespace) -> int:
+    from axiom.execution.ledger import ReconciliationError
+
+    led = _open_existing_ledger(args.db)
+    try:
+        led.verify_chain()
+        for tenant, account, mode in led.accounts():
+            st = led.load(tenant, account)  # replay from events + reconcile with the snapshot
+            cash = {
+                c: f"avail {b.available} resv {b.reserved} unsettled {b.unsettled}"
+                for c, b in sorted(st.cash.items())
+            }
+            open_orders = [
+                o
+                for o, r in st.orders.items()
+                if r.status not in ("FILLED", "CANCELED", "REJECTED", "EXPIRED")
+            ]
+            print(
+                f"{tenant}/{account} [{mode}] v{st.version} hash {st.state_hash()[:16]} "
+                f"events {len(led.events(tenant, account))} paused={st.paused}"
+            )
+            print(f"    cash {cash}")
+            print(f"    positions {dict(sorted(st.positions.items()))}  open orders {open_orders}")
+            decs = [
+                f"{e['payload']['decision_id']} {e['payload']['action']}"
+                for e in led.events(tenant, account)
+                if e["kind"] == "DECISION_RECORDED"
+            ]
+            print(
+                f"    decisions {decs}  (explain with: axiom explain --db {args.db} --decision ID)"
+            )
+        print("hash chain verified; every account replays to its stored snapshot")
+        return 0
+    except ReconciliationError as e:
+        print(f"RECONCILIATION FAILED (fail closed): {e}")
+        return 3
+    finally:
+        led.close()
+
+
+def _explain(args: argparse.Namespace) -> int:
+    from axiom.execution.acceptance import explain
+
+    led = _open_existing_ledger(args.db)
+    try:
+        for tenant, account, _ in led.accounts():
+            for e in led.events(tenant, account):
+                if (
+                    e["kind"] == "DECISION_RECORDED"
+                    and e["payload"]["decision_id"] == args.decision
+                ):
+                    print(explain(e["payload"]))
+                    return 0
+        print(f"no decision {args.decision}")
+        return 1
+    finally:
+        led.close()
+
+
+def _serve(args: argparse.Namespace) -> int:
+    """Run the local Practice API (SYNTHETIC fixture, simulated money). Loopback only."""
+    import uvicorn
+
+    from axiom.api.app import create_app
+    from axiom.api.config import Settings
+
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        print("refusing to bind a non-loopback address: this is a local demo service", file=sys.stderr)
+        return 2
+    settings = Settings.from_env()
+    settings.validate()
+    print(f"Foldmark Practice API on http://{args.host}:{args.port} (data: {settings.data_dir})")
+    uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="axiom", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -77,6 +260,40 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--allow-dirty", action="store_true", help="record and allow uncommitted code")
     s.add_argument("--n-boot", type=int, default=None, help="override (recorded as a deviation)")
     s.set_defaults(fn=_run)
+    s = sub.add_parser(
+        "fixture", help="SYNTHETIC fixture: verify hashes or regenerate to a new path"
+    )
+    fs = s.add_subparsers(dest="fixture_cmd", required=True)
+    f = fs.add_parser("verify")
+    f.add_argument("--dir", default=None)
+    f.set_defaults(fn=_fixture_verify)
+    f = fs.add_parser("regenerate")
+    f.add_argument("--out", required=True, help="new directory (existing paths are refused)")
+    f.set_defaults(fn=_fixture_regenerate)
+    s = sub.add_parser("acceptance", help="E1 acceptance on the fixture (fresh disposable ledger)")
+    s.add_argument("--db", default=None, help="new ledger path to keep (refused if it exists)")
+    s.add_argument("--explain", action="store_true", help="print the no-trade explanation")
+    s.set_defaults(fn=_acceptance)
+    s = sub.add_parser("scan", help="read-only universe scan of the fixture at a session index")
+    s.add_argument("--session", type=int, default=40)
+    s.add_argument("--min-edge", default="0.0010")
+    s.add_argument("--universe", nargs="*", default=None)
+    s.set_defaults(fn=_scan)
+    s = sub.add_parser("backtest", help="reference-portfolio backtest on the fixture (SYNTHETIC)")
+    s.add_argument("--dir", default=None)
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=_backtest)
+    s = sub.add_parser("replay", help="verify a ledger's hash chain and replay every account")
+    s.add_argument("--db", required=True)
+    s.set_defaults(fn=_replay)
+    s = sub.add_parser("explain", help="explain a stored decision from its ledger record")
+    s.add_argument("--db", required=True)
+    s.add_argument("--decision", required=True)
+    s.set_defaults(fn=_explain)
+    s = sub.add_parser("serve", help="run the local Practice API on loopback (demo, SYNTHETIC)")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8787)
+    s.set_defaults(fn=_serve)
     args = p.parse_args(argv)
     return int(args.fn(args))
 

@@ -177,3 +177,87 @@ The 1999–2026 period of the French 12-industry data has now been evaluated by 
 experiments, plus recorded reproducibility re-runs. **It is no longer a holdout for any
 hypothesis about these assets.** New confirmatory evidence needs prospective data (M5) or
 data released after the 2026-09 vintage.
+
+## 2026-12-06 — Foldmark build kit integrated
+The user supplied the Foldmark build kit and asked for it to be executed.
+- Root `CLAUDE.md` is now the Foldmark product brief.
+- The original AXIOM brief, which was the previous root `CLAUDE.md`, is preserved byte-identically
+  at `reference/AXIOM_ORIGINAL.md` (sha256 `bfa13e76…`). Its research mandate and execution limits
+  still apply.
+- **Entries above this one, and the frozen preregistrations and results, cite "CLAUDE.md §N".**
+  Those citations mean `reference/AXIOM_ORIGINAL.md §N`.
+- Work continues on branch `foldmark/e1-engine-slice`, with gates as in `docs/AXIOM_BUILD_SPEC.md`.
+
+## 2026-12-06 — Foldmark E0/E1 engine slice (SYNTHETIC fixture)
+Built `src/axiom/execution/` with these parts:
+- typed Decimal money;
+- a deterministic point-in-time fixture `synthetic_market_v1`, with a manifest and byte-exact
+  regeneration;
+- an event-sourced SQLite ledger: hash chain, idempotency per (tenant, mode), snapshots, and
+  reconciliation on load;
+- a paper simulator;
+- a policy gate that runs at proposal and again at execution;
+- a drift-rebalance rule and an illustrative momentum scan.
+
+Results:
+- E1 acceptance compares the ledger with values hand-computed in `expected.yaml`: 47/47 checks pass.
+- `scripts/verify.sh` passes offline.
+- Gate status is in docs/GATES.md.
+
+**This is behaviour evidence only.** The fixture prices are invented. `fixture-momentum-v1` is not
+a validated model, and the policy allowlist blocks it on real data.
+
+Decisions and corrections made while building, all before the fixture's first commit:
+- **Reason codes.** The first scan labelled flat instruments COST_EXCEEDS_EDGE even when their
+  cost was 0. That was misleading. It is now split:
+  - EDGE_BELOW_MINIMUM: no sufficient edge even before costs;
+  - COST_EXCEEDS_EDGE: positive edge before costs that costs remove.
+- **Fixture gamma.** The fixture had no genuine cost-exceeds-edge case for an unheld instrument.
+  `syn:gamma` now drifts +0.01/session after s20, and its values were hand-computed:
+  - at s40, gross 0.001333 and net −0.001467;
+  - at s60, gross 0.001316 and net −0.001484.
+- **Defects found by self-review and tests, then fixed:**
+  - A bar with zero fill capacity made `advance` loop until its guard. It is now recorded as an
+    audit-only NO_FILL event, and the next event is used.
+  - A rejected, expired or cancelled buy leg left its plan ACTIVE indefinitely. The plan now
+    FAILS, and the proceeds stay as cash.
+  - Resuming did not run waiting plan legs until the next `advance` deadline. Resume now advances
+    plans at the resume time.
+  - ACCOUNT_OPENED now validates the mode inside the fold. The ledger already refused LIVE.
+  - `plan_status` reported WAITING_SETTLEMENT after settlement. It now reports PAUSED_WAITING or
+    WAITING_BUY_SUBMISSION.
+- **A test expectation of mine was wrong.** I expected the buy-and-hold fixture backtest to end
+  at 0.999. The engine pays costs out of traded wealth, so the exact value is 1/1.001 = 0.999001,
+  and the test now uses that. The engine was not changed.
+
+## 2026-12-06 — Independent review of the E1 engine; P1 service
+
+An adversarial review of `src/axiom/execution/` by a subagent that had not written it found 14
+defects: 3 critical, 5 major and 6 minor, plus notes. Each was reproduced with a script before
+being fixed. The findings, fixes and regression tests are listed in docs/GATES.md under
+"Independent review". The most serious were:
+- a CAD→USD conversion formula that created money, and was accepted by the ledger because the
+  ledger's own check used the same wrong formula;
+- an `advance` that could loop forever;
+- a cached-state mutation that made every restart fail closed.
+
+**Lesson recorded.** The E1 acceptance run passed 47/47 while all three were present. Its
+scenarios never converted CAD to USD, never left an order with nothing to fill, and never read a
+missing currency bucket. Known-answer acceptance is necessary but not sufficient. The review's
+reproductions are now permanent tests.
+
+**Fixture change before first commit.** 2026-04-03 (Good Friday, TSX and NYSE closed) was missing
+from the calendar. It is now a holiday. Sessions 63–64 move to 2026-04-06/07; no expected value
+references them, and `axiom fixture verify` passes on the regenerated manifest.
+
+**P1 service.** `src/axiom/api/` is a FastAPI service over the same engine:
+- email-code authentication with a local demo mailbox;
+- a deterministic chat parser;
+- versioned rule drafts with a diff and explicit confirmation;
+- review-first and automatic Practice rules;
+- proposals that expire at the next close and are vetoed if the account changed;
+- a per-user demo clock;
+- journal and decision explanations.
+
+It runs on loopback only (`uv run axiom serve`). `tests/integration/test_api.py` has 15 tests. The
+mobile client has not been started, so P1 is not met.
