@@ -4,20 +4,40 @@ import { Text, View } from "react-native";
 import { api, Position } from "../api";
 import { useLoad, useSession } from "../session";
 import { color, space } from "../theme";
-import { Big, Body, ErrorNote, Eyebrow, fmtTime, H2, Loading, money, pct, Pill, Row, s, Sources, Title } from "../ui";
+import {
+  Art,
+  ArtName,
+  Big,
+  Body,
+  Columns,
+  ErrorNote,
+  Eyebrow,
+  fmtTime,
+  H2,
+  Loading,
+  money,
+  pct,
+  Pill,
+  Row,
+  s,
+  Sources,
+  Title,
+  useLayout,
+} from "../ui";
 import { ForecastPanel } from "./Forecasts";
 
 export function Portfolio() {
   const { token, version } = useSession();
   const pf = useLoad(() => api.portfolio(token!), [version]);
   const sc = useLoad(() => api.scan(token!), [version]);
+  const L = useLayout(); // before any early return: hooks run in the same order every render
   if (pf.loading && !pf.data) return <Loading what="your portfolio" />;
   if (pf.error) return <ErrorNote error={pf.error} onRetry={pf.reload} />;
   const p = pf.data!;
   const v = p.valuation;
   const name = (id: string) => p.instruments[id]?.name ?? id;
 
-  return (
+  const left = (
     <View>
       <Title>Where your money sits.</Title>
       <Eyebrow>Practice portfolio · simulated</Eyebrow>
@@ -37,7 +57,10 @@ export function Portfolio() {
         />
       ))}
 
-      <H2>Cash</H2>
+      {/* The cash fold sits beside the heading, away from the settlement amounts. */}
+      <Beside art="cash-paper-fold">
+        <H2>Cash</H2>
+      </Beside>
       {Object.keys(v.cash).length === 0 ? <Body muted>No cash balances.</Body> : null}
       {Object.entries(v.cash).map(([ccy, b]) => (
         <View key={ccy}>
@@ -53,6 +76,10 @@ export function Portfolio() {
       />
       <Row label="Costs paid" value={Object.entries(p.fees).map(([c, a]) => money(a, c)).join(", ") || money("0")} />
 
+    </View>
+  );
+  const right = (
+    <View style={L.wide ? { marginTop: space(2) } : undefined}>
       <H2>What the agent checked</H2>
       {sc.loading && !sc.data ? <Loading what="the scan" /> : null}
       {sc.error ? <ErrorNote error={sc.error} onRetry={sc.reload} /> : null}
@@ -79,10 +106,33 @@ export function Portfolio() {
       <ForecastPanel names={p.instruments} />
 
       <H2>Broker connection</H2>
+      <Beside art="portfolio-access-fold">
+        <Body muted>
+          A view-only connection needs an approved provider and its authorised scopes. Foldmark never asks for your
+          brokerage password or for permission to move money.
+        </Body>
+      </Beside>
       <Row label="View-only access" value="Not connected" sub="Unavailable in this build" />
       <Row label="Live trading" value="Off" sub="This build has no live order route" />
       <Pill text="No real orders sent" tone="moss" />
+    </View>
+  );
+  return (
+    <View>
+      <Columns left={left} right={right} ratio={[1, 1.1]} divider />
       <Sources sources={p.sources} limitations={p.limitations} />
+    </View>
+  );
+}
+
+// A heading or short copy with a small decorative artwork beside it.
+function Beside({ art, children }: { art: ArtName; children: React.ReactNode }) {
+  const L = useLayout();
+  const w = L.phone ? 112 : 160;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space(4) }}>
+      <View style={{ flex: 1 }}>{children}</View>
+      <Art name={art} maxWidth={w} style={{ width: w, marginVertical: space(2) }} />
     </View>
   );
 }

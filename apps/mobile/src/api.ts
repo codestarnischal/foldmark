@@ -198,13 +198,92 @@ export type DraftFacts = {
   requires_confirmation: boolean;
 };
 
+// One number in an Ask answer, with the exact record behind it (src/axiom/api/grounding.py).
+export type Claim = {
+  id: string;
+  label: string;
+  value: string;
+  unit: string;
+  display: string;
+  source: string;
+  evidence: string;
+  as_of: string;
+  ref_kind: string;
+  ref_id: string;
+};
+
+// A control the answer offers. Nothing runs until the user presses it; the server re-validates.
+export type AskAction = {
+  kind: "CONFIRM_RULE" | "START_PRACTICE_RUN" | "APPROVE_PRACTICE_PROPOSAL" | "PAUSE" | "RESUME" | "OPEN_DECISION" | "OPEN_RECEIPT";
+  label: string;
+  method: "GET" | "POST";
+  path: string;
+  body: Record<string, unknown>;
+  note: string;
+  primary: boolean;
+  requires_user_action: true;
+};
+
 export type AskReply = {
   intent: string;
+  flow: string | null;
   answer: string;
+  answer_deterministic: string | null;
+  claims: Claim[];
   facts: Record<string, unknown>;
+  actions: AskAction[];
+  receipts: string[];
+  tools: { tool: string; kind: string; args: Record<string, unknown>; result_sha256: string }[];
+  engine: { intent_by: string; phrased_by: string; model: string | null; grounding: string; unsupported_tokens: string[] };
   sources: Source[];
   limitations: string[];
   changes_state: boolean;
+  records_written: string[];
+};
+
+export type ReceiptRecord = {
+  receipt_id: string;
+  kind: string;
+  body: Record<string, unknown>;
+  body_sha256: string;
+  created_at: string;
+  integrity: "VERIFIED" | "MISMATCH";
+};
+
+export type PracticeRunResult = {
+  run_id: string;
+  rule_id: string;
+  rule_version: number;
+  mode: string;
+  sessions: number;
+  from: { session: number; date: string };
+  to: { session: number; date: string };
+  activity: { seq: number; kind: string; at: string; summary: string; decision_id: string | null; order_id: string | null }[];
+  value_cad: string;
+  paused: boolean;
+  open_orders: string[];
+  evidence: string;
+  real_orders_sent: number;
+  receipt_id: string;
+  status: string;
+  idempotent_replay?: boolean;
+};
+
+// What pressing an Ask control returned (kept with the chat turn that offered it).
+export type AskOutcome =
+  | { kind: "run"; res: PracticeRunResult }
+  | { kind: "approve"; res: ApproveResult }
+  | { kind: "pause"; receipt: string }
+  | { kind: "resume" }
+  | { kind: "receipt"; rec: ReceiptRecord };
+
+export type ApproveResult = {
+  decision_id: string;
+  sell_order_id?: string | null;
+  policy: Reason[];
+  status: string;
+  orders?: Order[];
+  authoritative?: string;
 };
 
 export type ScanRow = {
@@ -405,14 +484,21 @@ export const api = {
   revoke: (t: string, rule: string) => post<Portfolio>(`/v1/rules/${rule}/revoke`, t),
   evaluate: (t: string, rule: string) => post<Evaluation>(`/v1/rules/${rule}/evaluate`, t),
   proposals: (t: string) => get<{ proposals: ProposalSummary[] }>("/v1/proposals", t),
-  approve: (t: string, id: string) =>
-    post<{ decision_id: string; sell_order_id?: string | null; policy: Reason[]; status: string }>(
-      `/v1/proposals/${id}/approve`,
-      t,
-      { confirm: true },
-    ),
+  // With sheet_digest (as Ask shows it), the approval is bound to that exact order sheet.
+  approve: (t: string, id: string, sheet_digest?: string) =>
+    post<ApproveResult>(`/v1/proposals/${encodeURIComponent(id)}/approve`, t, sheet_digest ? { confirm: true, sheet_digest } : { confirm: true }),
+  practiceRun: (t: string, run_id: string) => post<PracticeRunResult>("/v1/practice/run", t, { run_id, confirm: true }),
+  receipt: (t: string, id: string) => get<ReceiptRecord>(`/v1/receipts/${encodeURIComponent(id)}`, t),
+  askTools: (t: string) =>
+    get<{
+      tools: { name: string; kind: string; description: string }[];
+      kinds: Record<string, string>;
+      commands_outside_chat: string[];
+      deterministic_flows: string[];
+      language_model: { enabled: boolean; provider: string | null; model: string | null; note: string };
+    }>("/v1/ask/tools", t),
   advance: (t: string, sessions = 1) => post<AdvanceResult>("/v1/practice/advance", t, { sessions }),
-  pause: (t: string) => post<Portfolio>("/v1/account/pause", t),
+  pause: (t: string) => post<Portfolio & { pause_receipt: string }>("/v1/account/pause", t),
   resume: (t: string) => post<Portfolio>("/v1/account/resume", t),
   orders: (t: string) => get<{ orders: Order[] }>("/v1/orders", t),
   cancel: (t: string, id: string) => post<{ orders: Order[] }>(`/v1/orders/${id}/cancel`, t),

@@ -147,6 +147,34 @@ invalid setting stops the service at start-up. Provider calls are billed by the 
 enabling one is an operator decision, and no provider call was made during this build (the
 tests use scripted fakes and a mock HTTP transport).
 
+## In the app
+
+The Ask tab (`apps/mobile/src/screens/Ask.tsx`) renders each reply from the typed fields above,
+never from the answer text:
+
+- **Draft rule.** The draft's values and the diff against the current rule, with one button,
+  **Review and confirm this rule**, which opens the consent screen. Confirming happens there.
+- **Cash ideas, run schedule, order sheet, pause scope.** Tables built from `facts`. The order
+  sheet shows its digest (first 16 hex characters) next to **Approve in Practice**.
+- **Actions.** Only the controls listed in `actions` appear, each labelled as the server
+  labelled it. Each maps to one typed API call. The client checks the identifiers it sends (run
+  ids `run-` + 12 hex, a 64-hex sheet digest, an approve path) and refuses anything else. A
+  control disappears once its result arrives, so a command cannot be sent twice from the same
+  answer. The result stays with that answer when the window is resized or the tab changes.
+- **Results.** A finished Practice run (sessions, decisions, "Real orders sent: 0", its
+  activity receipt); an approval read back from `ledger:practice`; the pause receipt; or a
+  receipt opened from its id, with the integrity check ("Verified") and the record it holds.
+- **Sources.** "Show sources for N numbers" expands every claim: its display value and label,
+  then source, evidence class, and record kind and id (for example `draft:draft-…`,
+  `ledger:practice`, `synthetic_market_v1 · SYNTHETIC`).
+- **What changed.** Each reply ends with "This answer changed nothing in your account." and,
+  when the server saved a record (a draft, a receipt), what it saved.
+
+On a wide window, suggestions and a short "How answers work" note sit in a right-hand column:
+the number of allowlisted tools (from `GET /v1/ask/tools`) and whether a language model is on.
+The e2e journey (`scripts/e2e_mobile.sh`, journey B) completes all seven flows through these
+controls at 390, 768 and 1,440 px.
+
 ## Limitations
 
 - SYNTHETIC fixture data and SIMULATED fills only. The momentum scan and the forecast store are

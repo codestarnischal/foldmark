@@ -15,7 +15,7 @@ tested against a contract double, and kept off by a hard default. The Render dem
 |---|---|---|---|
 | G0 Repository baseline | **met** | Section G0 below | none |
 | G1 Engine and evidence | in progress: data plane, order routing and EXP-0004 preregistration done; real-data evaluation blocked | `tests/unit/test_dataplane.py` (17), `axiom dataplane`; `tests/unit/test_routing.py` (44), `axiom routing drill` (29/29); `tests/unit/test_execution_aware.py` (13), `axiom research eap-synthetic` | Licensed equity/ETF prices (operator: provider contract and key); broker sandbox (operator: SnapTrade partner keys) |
-| G2 Ask and interface | in progress: G2a structured Ask flows **done**; G2b interface pending | `docs/ASK_FOLDMARK.md`; `tests/integration/test_ask_flows.py` (9), `tests/unit/test_ask_grounding.py` (12) | none for the Practice flows; an opt-in language provider needs an operator decision and a provider key (billed) |
+| G2 Ask and interface | **met (SYNTHETIC, web build)** | G2a: `docs/ASK_FOLDMARK.md`; `tests/integration/test_ask_flows.py` (9), `tests/unit/test_ask_grounding.py` (12). G2b: `scripts/e2e_mobile.sh` (49 on-screen checks, 0 page or console errors, 15 views at 390, 768 and 1,440 px); `design/ASSET_USAGE.md`; `docs/evidence/g2/contact-{390,768,1440}.jpg` | none for the Practice flows. An opt-in language provider needs an operator decision and a provider key (billed). Native iOS/Android runs need a simulator or device |
 | G3 Cloud and security | in progress (security controls on loopback) | `tests/unit/test_security.py` | |
 | G4 Live shadow | not started | | |
 | G5 Approved limited live | **no-go by default** | | |
@@ -77,6 +77,25 @@ tested against a contract double, and kept off by a hard default. The Render dem
   runs. Observed: `scripts/verify.sh` exit 0 in 41 s; 310 tests pass (0 skipped); acceptance
   47/47; routing drill 29/29. The web interface for these flows is G2b.
 
+- **2026-12-07 G2b.** The visual handoff (`Foldmark_Visual_Handoff.pdf` and its embedded
+  `foldmark-assets.zip`) in the web build. The wordmark PNG heads every screen; the ribbon mark is
+  the favicon and the compact mark; 8 of the 16 artwork frames are placed on their matching
+  screens, and the other 8 are recorded as unused because their screens are not built
+  (`design/ASSET_USAGE.md`). Layout by width: phone < 600 px, tablet 600–1,023 px, wide ≥ 1,024 px
+  with a centred 1,160 px content area, two columns and tabs in the header. Sign-in: headline and
+  fold on the left, the real email-code form on the right. Today: decision and action on the left,
+  the river on the right, the ledger strip below; on phones the river sits between the summary and
+  the ledger, and the action ends above the tab bar. Paused states swap the art for a plum band.
+  Ask renders each typed reply (draft, tables, order sheet with digest, action controls, outcomes,
+  sources). Copy fix found in review: paused Today no longer says the rule's last check ran.
+  Observed: `npx tsc --noEmit` clean; `scripts/e2e_mobile.sh` exit 0, two journeys (A: sign-in by
+  keyboard alone through approval, receipt, pause, autoplay and forecasts; B: a new account
+  through all seven Ask flows using only the controls each answer offers), 49 on-screen checks,
+  0 page or console errors, 15 views captured at 390, 768 and 1,440 px, every placed frame
+  decoded before capture; `scripts/verify.sh` exit 0 in 70 s, 310 tests, acceptance 47/47,
+  routing drill 29/29. Reduced contact sheets: `docs/evidence/g2/`. Not exercised: native
+  iOS/Android builds (no simulator here), screen readers on devices.
+
 ## G0 Repository baseline
 
 ### Commands and observed results (2026-12-07)
@@ -88,7 +107,7 @@ tested against a contract double, and kept off by a hard default. The Render dem
 | `python3 -I reference/security/Foldmark_PQ_TLS_PoC.py` | exit 1: `RuntimeError: The temporary TLS server did not start.` The script calls the system `openssl` binary, which is OpenSSL 3.0.13 here (no X25519MLKEM768, no ML-DSA). Getting OpenSSL 3.5 for the command line meant running a binary downloaded from conda-forge; this build environment's safety policy refused that, and the download was deleted unrun |
 | `uv run python -m axiom.security.pqtls` | exit 0 on the interpreter's **OpenSSL 3.5.9**: the same three transport checks as the PoC plus six more, 9/9 PASS (table in G3) |
 | `uv run pytest tests/unit/test_security.py` | 11 passed: the transport matrix; ServerHello parsing; canonical JSON; ML-DSA-65 receipt sign/verify/modification; key rotation lineage and a forged rotation; checkpoint tail-truncation, reordering, edit and foreign-key detection; a KMS signer contract stub; AES-256-GCM envelope round trip, context binding, tamper, wrong key, rotation, 300 unique nonces; a KMS data-key contract stub |
-| `scripts/e2e_mobile.sh` | last pass recorded 2026-12-07 at `b474cd1` (21 on-screen checks, 0 page errors); re-run at the G2 checkpoint |
+| `scripts/e2e_mobile.sh` | last pass recorded 2026-12-07 at `b474cd1` (21 on-screen checks, 0 page errors); re-run at the G2 checkpoint (49 checks, three widths) |
 
 Toolchain observed: Python 3.13.18 (uv-managed, OpenSSL 3.5.9 linked), uv 0.11.32, Node 22,
 Ubuntu 24.04 container, system OpenSSL 3.0.13. New dependency: `cryptography` 51.0.1 (locked),

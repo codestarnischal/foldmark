@@ -2,7 +2,7 @@
 // the user out (no device storage is used in this demo build).
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { DraftFacts } from "./api";
-import { Tab } from "./ui";
+import type { Tab } from "./ui";
 
 export type Route =
   | { name: "signin" }
@@ -13,7 +13,14 @@ export type Route =
   | { name: "proposal"; id: string }
   | { name: "receipt"; id: string };
 
-export type ChatTurn = { who: "me" | "foldmark"; text: string; reply?: import("./api").AskReply };
+// A chat turn keeps the outcome of each control pressed under it, so a result stays on screen
+// after a resize, a tab change or a later answer (in memory only, like the token).
+export type ChatTurn = {
+  who: "me" | "foldmark";
+  text: string;
+  reply?: import("./api").AskReply;
+  outcomes?: Record<string, import("./api").AskOutcome>;
+};
 
 type Session = {
   token: string | null;

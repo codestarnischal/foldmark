@@ -1,0 +1,17 @@
+path,view,placement,source_reference,crop_x0_y0_x1_y1
+art/auth-paper-fold.svg,Sign-in,"Desktop left illustration. On phones, place between the greeting and form.",reference/mockups/mobile-onboarding/01-sign-in.jpg,121 359 666 662
+art/signup-paper-seam.svg,Create account,Use as a narrow divider above the primary button. Keep the form in HTML.,reference/mockups/mobile-onboarding/02-sign-up.jpg,23 783 625 900
+art/verification-fold-line.svg,Verification,Use as a slim printer's mark between the instructions and code field.,reference/mockups/mobile-onboarding/03-email-verification.jpg,84 484 570 552
+art/sample-leaf-boat.svg,Choose sample or broker,Put the leaf boat between the explanation and the sample portfolio action.,reference/mockups/mobile-onboarding/04-choose-sample-or-broker.jpg,65 594 601 928
+art/brokerage-paper-bank.svg,Brokerage permissions,"Place near the view-only explanation, above the permissions receipt.",reference/mockups/mobile-onboarding/05-brokerage-scope-preview.jpg,64 432 589 654
+art/today-river-linocut.svg,Today,Place to the right of the main decision on desktop and below the heading on phones.,reference/mockups/mobile-core/01-today.jpg,23 437 624 832
+art/portfolio-access-fold.svg,Portfolio access,Set beside the broker-access copy. Keep balances and access states in text.,reference/mockups/mobile-core/10-portfolio-and-access.jpg,337 950 641 1121
+art/agent-pause-fold.svg,Paused or waiting,"Use a full-width plum band only when the agent is blocked, paused or waiting.",reference/mockups/mobile-functions/07-stale-quote-protection.jpg,3 508 647 776
+art/fund-overlap-ribbons.svg,Fund overlap,Show the woven ribbons ahead of the percentage and shared holdings list.,reference/mockups/mobile-functions/01-portfolio-overlap.jpg,32 439 614 681
+art/earnings-calendar.svg,Earnings reminder,Place between the event summary and the affected holding.,reference/mockups/mobile-functions/02-earnings-reminder.jpg,125 517 568 775
+art/replay-signpost.svg,Rule replay,Place before the two results. Keep actual performance values in the ledger.,reference/mockups/mobile-functions/04-practice-rule-replay.jpg,27 520 620 754
+art/trade-cost-globe.svg,Currency and cost preview,Set below the cost total as a small secondary illustration.,reference/mockups/mobile-functions/05-currency-and-cost-preview.jpg,26 722 612 1006
+art/weekly-ledger-book.svg,Weekly review,Use to the right of the heading; prioritize the figures on narrow screens.,reference/mockups/mobile-functions/09-weekly-attribution.jpg,417 285 636 494
+art/rule-library-oak.svg,Rule library,"Set below the rule list, before the final chat action. Hide if it crowds controls.",reference/mockups/mobile-functions/10-rule-library.jpg,237 922 628 1078
+art/cash-paper-fold.svg,Cash availability,"Set beside the available-cash heading, away from the settlement amounts.",reference/mockups/mobile-functions/06-cash-availability.jpg,337 204 626 415
+art/stress-test-leaf.svg,What-if scenario,Use as a small divider between the dollar result and the scenario assumptions.,reference/mockups/mobile-functions/03-portfolio-stress-test.jpg,131 814 616 963

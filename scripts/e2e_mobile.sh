@@ -15,6 +15,8 @@ cleanup() { kill "${api_pid:-}" 2>/dev/null || true; rm -rf "$tmp"; }
 trap cleanup EXIT
 
 if curl -s "http://127.0.0.1:$port" >/dev/null 2>&1; then echo "port $port is in use" >&2; exit 2; fi
+# Screenshots: <shots>/<width>/NN-view.png for widths 390, 768 and 1440 (old captures are replaced).
+mkdir -p "$shots" && rm -f "$shots"/*.png "$shots"/390/*.png "$shots"/768/*.png "$shots"/1440/*.png
 (cd apps/mobile && EXPO_PUBLIC_API_URL="" EXPO_OFFLINE=1 CI=1 npx expo export --platform web --output-dir "$tmp/web" \
   >"$tmp/export.log" 2>&1) || { cat "$tmp/export.log"; exit 1; }
 FOLDMARK_DATA_DIR="$tmp/data" FOLDMARK_WEB_DIR="$tmp/web" uv run axiom serve --port $port >"$tmp/api.log" 2>&1 &

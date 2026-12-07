@@ -11,21 +11,23 @@ import { Portfolio } from "./src/screens/Portfolio";
 import { Today } from "./src/screens/Today";
 import { SessionProvider, useSession } from "./src/session";
 import { color } from "./src/theme";
-import { Header, Screen, TabBar } from "./src/ui";
+import { Header, Screen, TabBar, useLayout } from "./src/ui";
 
 function WithTabs({ children }: { children: React.ReactNode }) {
-  // Today, Ask, Portfolio and Agent stay in reach on every signed-in screen.
+  // Today, Ask, Portfolio and Agent stay in reach on every signed-in screen: a bottom tab bar on
+  // phones and tablets, the header navigation on desktop (Header nav).
   const { tab, setTab } = useSession();
+  const { wide } = useLayout();
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>{children}</View>
-      <TabBar tab={tab} onTab={setTab} />
+      {wide ? null : <TabBar tab={tab} onTab={setTab} />}
     </View>
   );
 }
 
 function Router() {
-  const { route, tab, setTab } = useSession();
+  const { route, tab } = useSession();
   switch (route.name) {
     case "signin":
       return <SignIn />;
@@ -41,13 +43,12 @@ function Router() {
       return <WithTabs><Receipt id={route.id} /></WithTabs>;
     case "tabs":
       return (
-        <View style={{ flex: 1 }}>
+        <WithTabs>
           <Screen>
-            <Header mode="Practice" />
+            <Header mode="Practice" nav />
             {tab === "Today" ? <Today /> : tab === "Ask" ? <Ask /> : tab === "Portfolio" ? <Portfolio /> : <Agent />}
           </Screen>
-          <TabBar tab={tab} onTab={setTab} />
-        </View>
+        </WithTabs>
       );
   }
 }

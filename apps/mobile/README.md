@@ -46,26 +46,42 @@ npm run typecheck                # tsc --noEmit (strict)
 1. exports the web build;
 2. starts `axiom serve` on a fresh temporary data directory, serving that build and running the
    background engine;
-3. drives one journey with Playwright, `e2e/journey.cjs`, saving a screenshot at each step to
-   `apps/mobile/e2e-shots/`.
+3. drives two journeys with Playwright, `e2e/journey.cjs`. At each named view it captures a
+   full-height screenshot at three widths, 390, 768 and 1,440 px, into
+   `apps/mobile/e2e-shots/<width>/NN-view.png` (the folder is git-ignored; reduced contact sheets
+   are kept in `docs/evidence/g2/`).
 
-The journey:
+Journey A, one account from sign-in to pause:
 
-1. Sign in with an email code from the demo inbox.
+1. The sign-in page loads the wordmark, the fold artwork and the favicon. It is completed with
+   the keyboard alone (Tab to the email field, Tab to **Send sign-in code**, Enter), then a code
+   from the demo inbox.
 2. Choose the sample portfolio (brokerage is shown as unavailable).
-3. Today shows CAD 2,000.00 and a US share of 57.0%.
+3. Today shows CAD 2,000.00 and a US share of 57.0%, with the river artwork loaded. On a
+   390 × 844 phone the main action ends above the tab bar.
 4. Ask: why the mix drifted, the $2,000 → $100,000 arithmetic (no leverage), and a rule draft with
-   its diff.
+   its diff. **Show sources** lists each number's source (`draft:draft-…` for the draft's values).
 5. The rule screen: the consent button stays disabled until review-first or automatic is chosen.
-6. Check now, review the proposal (sell 7 at about 16.00 USD), approve it, and advance two sessions.
+6. Check now, review the proposal (sell 7 at about 16.00 USD, with the cost artwork), approve it,
+   and advance two sessions.
 7. Today shows CAD 1,999.70. The receipt shows sold USD 112.00, converted to CAD 139.70 after a
    CAD 0.30 fee, bought CAD 139.70, and "No real orders sent".
-8. Pause. Portfolio says there is no forecast yet: the model needs 21 closes.
+8. Pause. Agent and Today replace their artwork with the plum paused band; new simulated orders
+   read "Blocked". Portfolio shows the cash and access artwork and says there is no forecast yet:
+   the model needs 21 closes.
 9. Today shows the background engine running. Autoplay (every 5 s) moves the market from session 3
    to 4 with no click; then it is stopped.
 10. Advance to session 22. Portfolio shows the US fund's 20-session 80% range of −2.9% to +2.9%
-    and −0.20% after costs, which says no 20-session outcome has matured yet. The 1-session view
-    shows how earlier forecasts scored.
+    and −0.20% after costs, which says no 20-session outcome has matured yet.
+
+Journey B, a new account through the seven Ask flows, using only the buttons each answer offers:
+what changed; cash ideas (one receipt opened and verified); keep this mix (a typed 50%/55% draft
+with review-first consent); run in Practice (a dated schedule, **Run in Practice**, then "Practice
+run finished" with an activity receipt and "Real orders sent: 0"); why no trade; approve (the live
+route is listed as closed; the Practice proposal is approved against its order-sheet digest and
+read back from `ledger:practice`); and pause, which returns a receipt, then **Resume**. An
+unsupported request ("Show sources") gets the deterministic fallback. Both journeys fail on any
+page error or console error, and the run fails if fewer than eight artwork frames were loaded.
 
 Only the web build was exercised here. The iOS and Android builds have not been run: that needs a
 simulator or device.
@@ -77,7 +93,7 @@ simulator or device.
 | Sign in, verify | `POST /v1/auth/request-code`, `GET /v1/dev/mailbox` (demo), `POST /v1/auth/verify` |
 | Choose start | `POST /v1/practice/sample`. Brokerage: not available in this build |
 | Today | `GET /v1/portfolio`, `GET /v1/proposals`, `GET /v1/orders`, `POST /v1/practice/advance` (demo market clock), `GET /v1/system/status` (engine line, polled every 3 s), `POST /v1/practice/autoplay` |
-| Ask | `POST /v1/ask` (deterministic parser; drafts only) |
+| Ask | `POST /v1/ask` (typed flows; drafts only), `GET /v1/ask/tools`; the buttons an answer offers call `POST /v1/practice/run`, `POST /v1/proposals/{id}/approve` (with the order-sheet digest), `POST /v1/account/pause`/`resume` and `GET /v1/receipts/{id}` |
 | Rule approval | `POST /v1/rules/consent` with `confirm: true` and an explicit mode |
 | Portfolio | `GET /v1/portfolio`, `GET /v1/scan`, `GET /v1/forecasts?horizon=1\|5\|20` (stored E3 records for your session; illustrative model) |
 | Agent | `POST /v1/account/pause`/`resume`, `POST /v1/rules/{id}/evaluate`/`revoke`, `GET /v1/orders`, `POST /v1/orders/{id}/cancel`, `GET /v1/journal` |
@@ -92,9 +108,10 @@ simulator or device.
   tokens are not implemented.
 - **Forecasts.** The ranges come from `fixture-empirical-v1`, an illustrative model on invented
   prices. It is labelled "not validated" on screen and cannot drive an order.
-- **Art.** The linocut and folded-paper illustrations are not included in the kit, so they are not
-  used.
+- **Art.** Eight of the sixteen artwork frames from the visual handoff have a matching screen and
+  are placed on the web build; the other eight illustrate screens that are not built.
+  `design/ASSET_USAGE.md` lists each one. The art is SVG, so native builds leave it out.
 - **Not built yet.** Portfolio overlap, stress tests, rule replay, earnings events and weekly
   attribution have no backend inputs yet, so they are not shown.
 - **Scaffold.** The project comes from Expo's blank TypeScript template (licence in
-  `TEMPLATE_LICENSE`). The icons are rendered from `design/brand/foldmark-app-icon.svg`.
+  `TEMPLATE_LICENSE`). The icons are rendered from the handoff's brand SVGs in `assets/brand/` (see `design/ASSET_USAGE.md`).

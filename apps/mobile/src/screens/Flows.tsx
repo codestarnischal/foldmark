@@ -5,9 +5,11 @@ import { api, DraftFacts, Explained } from "../api";
 import { useCommand, useLoad, useSession } from "../session";
 import { color, font, space, TOUCH } from "../theme";
 import {
+  Art,
   Body,
   Button,
   Card,
+  Columns,
   ErrorNote,
   Eyebrow,
   fmtParam,
@@ -22,6 +24,7 @@ import {
   s,
   Screen,
   Title,
+  useLayout,
 } from "../ui";
 
 type Approval = "REVIEW_FIRST" | "AUTOMATIC";
@@ -40,38 +43,48 @@ export function RuleApproval({ draft }: { draft: DraftFacts }) {
   }
   return (
     <Screen>
-      <Header mode="Practice" onBack={back} />
-      <Title>Choose how it runs.</Title>
-      <Card tone="moss">
-        <Body>
-          If the US fund reaches {pct(prm.upper_band, 0)}, move the sample portfolio back toward {pct(prm.target_weight, 0)}{" "}
-          by selling the US fund and buying the Canadian fund with the settled proceeds.
-        </Body>
-      </Card>
-      <Row label="Rule version" value={`v${draft.draft.version}`} sub={draft.draft.base_version ? `replaces v${draft.draft.base_version}` : "new rule"} />
-      {draft.diff.map((d) => (
-        <Row key={d.field} label={d.field.replaceAll("_", " ")} value={fmtParam(d.field, d.to)} sub={d.from === null ? "new" : `was ${fmtParam(d.field, d.from)}`} />
-      ))}
-      <Row label="Mode" value="Practice" sub="Simulated money; no broker" />
-      <Row label="Max per order" value={money(prm.max_order_value)} />
-      <Row label="Review after" value={`${draft.draft.expires_after_days} days`} />
-
-      <H2>How should it act?</H2>
-      <Option
-        on={choice === "REVIEW_FIRST"}
-        title="Show me first"
-        sub="Review each proposed trade before it is simulated"
-        onPress={() => setChoice("REVIEW_FIRST")}
+      <Header mode="Practice" onBack={back} nav />
+      <Title display>Choose how it runs.</Title>
+      <Columns
+        divider
+        left={
+          <View>
+            <Card tone="moss">
+              <Body>
+                If the US fund reaches {pct(prm.upper_band, 0)}, move the sample portfolio back toward {pct(prm.target_weight, 0)}{" "}
+                by selling the US fund and buying the Canadian fund with the settled proceeds.
+              </Body>
+            </Card>
+            <Row label="Rule version" value={`v${draft.draft.version}`} sub={draft.draft.base_version ? `replaces v${draft.draft.base_version}` : "new rule"} />
+            {draft.diff.map((d) => (
+              <Row key={d.field} label={d.field.replaceAll("_", " ")} value={fmtParam(d.field, d.to)} sub={d.from === null ? "new" : `was ${fmtParam(d.field, d.from)}`} />
+            ))}
+            <Row label="Mode" value="Practice" sub="Simulated money; no broker" />
+            <Row label="Max per order" value={money(prm.max_order_value)} />
+            <Row label="Review after" value={`${draft.draft.expires_after_days} days`} />
+          </View>
+        }
+        right={
+          <View>
+            <H2>How should it act?</H2>
+            <Option
+              on={choice === "REVIEW_FIRST"}
+              title="Show me first"
+              sub="Review each proposed trade before it is simulated"
+              onPress={() => setChoice("REVIEW_FIRST")}
+            />
+            <Option
+              on={choice === "AUTOMATIC"}
+              title="Run automatically in Practice"
+              sub="Uses simulated money only; checks once per session"
+              onPress={() => setChoice("AUTOMATIC")}
+            />
+            <Body muted>You can pause the agent or turn the rule off at any time.</Body>
+            <Button label="Start practice rule" onPress={start} disabled={!choice} busy={cmd.busy === "consent"} hint="Records your consent to this exact rule version" />
+            {cmd.error ? <ErrorNote error={cmd.error} /> : null}
+          </View>
+        }
       />
-      <Option
-        on={choice === "AUTOMATIC"}
-        title="Run automatically in Practice"
-        sub="Uses simulated money only; checks once per session"
-        onPress={() => setChoice("AUTOMATIC")}
-      />
-      <Body muted>You can pause the agent or turn the rule off at any time.</Body>
-      <Button label="Start practice rule" onPress={start} disabled={!choice} busy={cmd.busy === "consent"} hint="Records your consent to this exact rule version" />
-      {cmd.error ? <ErrorNote error={cmd.error} /> : null}
     </Screen>
   );
 }
@@ -114,8 +127,9 @@ export function ProposalReview({ id }: { id: string }) {
   const pf = useLoad(() => api.portfolio(token!), [version]);
   const cmd = useCommand();
   const [policy, setPolicy] = useState<string | null>(null);
-  if (d.loading && !d.data) return <Screen><Header mode="Practice" onBack={back} /><Loading what="the proposal" /></Screen>;
-  if (d.error) return <Screen><Header mode="Practice" onBack={back} /><ErrorNote error={d.error} onRetry={d.reload} /></Screen>;
+  const L = useLayout();
+  if (d.loading && !d.data) return <Screen><Header mode="Practice" onBack={back} nav /><Loading what="the proposal" /></Screen>;
+  if (d.error) return <Screen><Header mode="Practice" onBack={back} nav /><ErrorNote error={d.error} onRetry={d.reload} /></Screen>;
   const x = d.data!;
   const rec = x.record;
   const plan = rec.plan!;
@@ -131,39 +145,55 @@ export function ProposalReview({ id }: { id: string }) {
   const actionable = x.status === "AWAITING_APPROVAL";
   return (
     <Screen>
-      <Header mode="Practice" onBack={back} />
-      <Title>Review a practice rebalance</Title>
-      <Card tone="biscuit">
-        <Text style={[s.h3, { fontStyle: "italic" }]}>{name(plan.sell.instrument_id)}</Text>
-        <Row label={`Sell ${plan.sell.quantity} at about ${plan.sell.ref_price} ${plan.sell.currency}`} value={money(plan.sell.est_value_cad)} sub="Estimate in CAD; the fill uses the next session's close" />
-        <Row label={`Then buy ${name(plan.buy.instrument_id)}`} value="with settled proceeds" sub={`after T+1 settlement${plan.sell.currency !== plan.buy.currency ? " and conversion to " + plan.buy.currency : ""}`} />
-        <Row label="Estimated costs" value={money(plan.est_costs_cad)} sub={`FX fee ${money(plan.est_costs_detail.fx_fee_cad)}`} />
-      </Card>
-      <H2>Why now?</H2>
-      {rec.reasons.map((r) => (
-        <Body key={r[0]}>
-          {r[1]}
-        </Body>
-      ))}
-      <Row label="US share at decision" value={pct(rec.observed_weight)} sub={`Decided ${fmtTime(rec.as_of)}`} />
-      {rec.proposal_expires_at ? <Row label="Proposal expires" value={fmtTime(rec.proposal_expires_at)} /> : null}
-      <Eyebrow>Simulated order · status {x.status.replaceAll("_", " ").toLowerCase()}</Eyebrow>
-      {actionable ? (
-        <Button label="Simulate rebalance" onPress={approve} busy={cmd.busy === "approve"} hint="Approves this exact proposal in Practice" />
-      ) : (
-        <Body>
-          This proposal is {x.status.replaceAll("_", " ").toLowerCase()} and can't be approved. Use "Check now" on the
-          Agent tab for a fresh one.
-        </Body>
-      )}
-      <Button label="Keep watching" kind="link" onPress={back} />
-      {policy ? (
-        <View accessibilityRole="alert">
-          <Text style={[s.h3, { color: color.ribbon }]}>Blocked by the Practice policy</Text>
-          <Body>{policy}</Body>
-        </View>
-      ) : null}
-      {cmd.error ? <ErrorNote error={cmd.error} /> : null}
+      <Header mode="Practice" onBack={back} nav />
+      <Title display={L.wide}>Review a practice rebalance</Title>
+      <Columns
+        divider
+        ratio={[1.25, 1]}
+        left={
+          <View>
+            <Card tone="biscuit">
+              <Text style={[s.h3, { fontStyle: "italic" }]}>{name(plan.sell.instrument_id)}</Text>
+              <Row label={`Sell ${plan.sell.quantity} at about ${plan.sell.ref_price} ${plan.sell.currency}`} value={money(plan.sell.est_value_cad)} sub="Estimate in CAD; the fill uses the next session's close" />
+              <Row label={`Then buy ${name(plan.buy.instrument_id)}`} value="with settled proceeds" sub={`after T+1 settlement${plan.sell.currency !== plan.buy.currency ? " and conversion to " + plan.buy.currency : ""}`} />
+              <Row label="Estimated costs" value={money(plan.est_costs_cad)} sub={`FX fee ${money(plan.est_costs_detail.fx_fee_cad)}`} />
+            </Card>
+            {/* Currency and cost preview: a small secondary illustration below the cost total. */}
+            <Art name="trade-cost-globe" maxWidth={L.phone ? 240 : 280} />
+            <H2>Why now?</H2>
+            {rec.reasons.map((r) => (
+              <Body key={r[0]}>
+                {r[1]}
+              </Body>
+            ))}
+          </View>
+        }
+        right={
+          <View>
+            <Row label="US share at decision" value={pct(rec.observed_weight)} sub={`Decided ${fmtTime(rec.as_of)}`} />
+            {rec.proposal_expires_at ? <Row label="Proposal expires" value={fmtTime(rec.proposal_expires_at)} /> : null}
+            <View style={{ marginTop: space(4) }}>
+              <Eyebrow>Simulated order · status {x.status.replaceAll("_", " ").toLowerCase()}</Eyebrow>
+            </View>
+            {actionable ? (
+              <Button label="Simulate rebalance" onPress={approve} busy={cmd.busy === "approve"} hint="Approves this exact proposal in Practice" />
+            ) : (
+              <Body>
+                This proposal is {x.status.replaceAll("_", " ").toLowerCase()} and can't be approved. Use "Check now" on the
+                Agent tab for a fresh one.
+              </Body>
+            )}
+            <Button label="Keep watching" kind="link" onPress={back} />
+            {policy ? (
+              <View accessibilityRole="alert">
+                <Text style={[s.h3, { color: color.ribbon }]}>Blocked by the Practice policy</Text>
+                <Body>{policy}</Body>
+              </View>
+            ) : null}
+            {cmd.error ? <ErrorNote error={cmd.error} /> : null}
+          </View>
+        }
+      />
     </Screen>
   );
 }
@@ -173,8 +203,9 @@ export function Receipt({ id }: { id: string }) {
   const d = useLoad(() => api.decision(token!, id), [id, version]);
   const pf = useLoad(() => api.portfolio(token!), [version]);
   const cmd = useCommand();
-  if (d.loading && !d.data) return <Screen><Header mode="Practice" onBack={back} /><Loading what="the receipt" /></Screen>;
-  if (d.error) return <Screen><Header mode="Practice" onBack={back} /><ErrorNote error={d.error} onRetry={d.reload} /></Screen>;
+  const L = useLayout();
+  if (d.loading && !d.data) return <Screen><Header mode="Practice" onBack={back} nav /><Loading what="the receipt" /></Screen>;
+  if (d.error) return <Screen><Header mode="Practice" onBack={back} nav /><ErrorNote error={d.error} onRetry={d.reload} /></Screen>;
   const x: Explained = d.data!;
   const ex = x.execution;
   const name = (iid: string) => pf.data?.instruments[iid]?.name ?? iid;
@@ -192,8 +223,13 @@ export function Receipt({ id }: { id: string }) {
             : "Rebalance in progress.";
   return (
     <Screen>
-      <Header mode="Practice" onBack={back} />
-      <Title>{title}</Title>
+      <Header mode="Practice" onBack={back} nav />
+      <Title display={L.wide}>{title}</Title>
+      <Columns
+        divider
+        ratio={[1.1, 1]}
+        left={
+          <View>
       {x.record.action === "REBALANCE" ? (
         <Card tone="biscuit">
           <Text style={[s.h3, { fontStyle: "italic" }]}>US fund share</Text>
@@ -238,6 +274,10 @@ export function Receipt({ id }: { id: string }) {
           <Pill text={`No real orders sent · ${ex.broker}`} tone="moss" />
         </Card>
       ) : null}
+          </View>
+        }
+        right={
+          <View>
       <H2>What the engine saw</H2>
       <Text style={s.rowSub}>The stored decision record, verbatim</Text>
       <Text style={[s.body, { fontFamily: "monospace", fontSize: 13, lineHeight: 19 }]}>{x.text}</Text>
@@ -254,7 +294,10 @@ export function Receipt({ id }: { id: string }) {
           }}
         />
       ) : null}
-      {cmd.error ? <ErrorNote error={cmd.error} /> : null}
+            {cmd.error ? <ErrorNote error={cmd.error} /> : null}
+          </View>
+        }
+      />
     </Screen>
   );
 }

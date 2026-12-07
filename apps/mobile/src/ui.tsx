@@ -3,20 +3,233 @@
 import React from "react";
 import {
   ActivityIndicator,
+  Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TextInputProps,
+  useWindowDimensions,
   View,
   ViewStyle,
 } from "react-native";
 import { ApiError, Source } from "./api";
+import { useSession } from "./session";
 import { color, font, space, TOUCH } from "./theme";
 
+// -- layout (design/README + the visual handoff: phone 360-599, tablet 600-1023, desktop >=1024) --
+export type LayoutKind = "phone" | "tablet" | "wide";
+
+export function useLayout() {
+  const { width } = useWindowDimensions();
+  const kind: LayoutKind = width >= 1024 ? "wide" : width >= 600 ? "tablet" : "phone";
+  // Content area: 1,160 px centred on desktop; 20 px phone margins.
+  const gutter = kind === "phone" ? 20 : kind === "tablet" ? 32 : 40;
+  const content = kind === "wide" ? 1160 : kind === "tablet" ? 720 : 560;
+  return { width, kind, wide: kind === "wide", phone: kind === "phone", gutter, content };
+}
+
+// -- brand and artwork (assets/brand, assets/art: copied unchanged from the handoff bundle) ------
+// The wordmark PNG is the handoff's consistent fallback: the SVG's serif (Instrument Serif,
+// Baskervville, P052) is not in the app's font stack, so the PNG renders the same everywhere.
+const WORDMARK = { src: require("../assets/brand/foldmark-wordmark.png"), w: 950, h: 250 };
+const MARK = { src: require("../assets/brand/foldmark-mark.svg"), w: 76, h: 80 };
+
+// Each artwork frames one approved illustration (design/ASSET_PLACEMENT.csv). Sizes are the
+// files' own viewBox sizes, so the aspect ratio is exact.
+const ART = {
+  "auth-paper-fold": { src: require("../assets/art/auth-paper-fold.svg"), w: 545, h: 303 },
+  "verification-fold-line": { src: require("../assets/art/verification-fold-line.svg"), w: 486, h: 68 },
+  "sample-leaf-boat": { src: require("../assets/art/sample-leaf-boat.svg"), w: 536, h: 334 },
+  "today-river-linocut": { src: require("../assets/art/today-river-linocut.svg"), w: 601, h: 395 },
+  "portfolio-access-fold": { src: require("../assets/art/portfolio-access-fold.svg"), w: 304, h: 171 },
+  "cash-paper-fold": { src: require("../assets/art/cash-paper-fold.svg"), w: 289, h: 211 },
+  "agent-pause-fold": { src: require("../assets/art/agent-pause-fold.svg"), w: 644, h: 268 },
+  "trade-cost-globe": { src: require("../assets/art/trade-cost-globe.svg"), w: 586, h: 284 },
+} as const;
+export type ArtName = keyof typeof ART;
+// Edge colour of agent-pause-fold.svg, so its band extends past the artwork without a seam.
+export const BAND = "#3A1C32";
+// The artwork files are SVG frames around raster art. React Native's Image has no SVG decoder on
+// iOS/Android, so native builds omit the (decorative) artwork; every fact stays in text.
+const ART_SUPPORTED = Platform.OS === "web";
+
+export function Wordmark({ height = 30 }: { height?: number }) {
+  return (
+    <Image
+      source={WORDMARK.src}
+      testID="brand-wordmark"
+      accessibilityRole="image"
+      accessibilityLabel="Foldmark"
+      resizeMode="contain"
+      style={{ height, width: Math.round((height * WORDMARK.w) / WORDMARK.h) }}
+    />
+  );
+}
+
+export function Art({
+  name,
+  maxWidth,
+  align = "center",
+  bleed,
+  style,
+}: {
+  name: ArtName;
+  maxWidth?: number;
+  align?: "center" | "flex-start" | "flex-end";
+  // For artwork cut off at its right edge (a ribbon running off the page): below desktop width it
+  // runs to the screen edge; on desktop it extends this many pixels to meet the column rule.
+  bleed?: number;
+  style?: ViewStyle;
+}) {
+  const L = useLayout();
+  if (!ART_SUPPORTED) return null;
+  const a = ART[name];
+  const max = maxWidth ?? a.w;
+  const run: ViewStyle | null =
+    bleed === undefined
+      ? null
+      : L.wide
+        ? { alignSelf: "flex-end", marginRight: -bleed }
+        : { alignSelf: "flex-end", marginRight: -L.gutter, width: Math.min(max, L.width - L.gutter) };
+  // Decorative: hidden from assistive technology (alt=""); the screen's text carries the meaning.
+  // The box takes the artwork's exact aspect ratio and the image fills it, so no space is added
+  // above or below at any width.
+  return (
+    <View
+      testID={`art-${name}`}
+      aria-hidden
+      style={[
+        { width: "100%", maxWidth: max, aspectRatio: a.w / a.h, alignSelf: align, marginVertical: space(4) },
+        run,
+        style,
+      ]}
+    >
+      <Image source={a.src} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
+    </View>
+  );
+}
+
+// Two columns on desktop; one column, in reading order, below 1,024 px. The element tree is the
+// same at every width (only styles change), so a resize or rotation keeps component state.
+export function Columns({
+  left,
+  right,
+  ratio = [1, 1],
+  gap = 56,
+  align = "flex-start",
+  divider,
+}: {
+  left: React.ReactNode;
+  right: React.ReactNode;
+  ratio?: [number, number];
+  gap?: number;
+  align?: "flex-start" | "center";
+  divider?: boolean; // a thin rule between the columns (desktop)
+}) {
+  const { wide } = useLayout();
+  return (
+    <View style={wide ? { flexDirection: "row", gap, alignItems: align } : undefined}>
+      <View style={wide ? { flex: ratio[0], minWidth: 0 } : undefined}>{left}</View>
+      <View
+        style={
+          wide
+            ? [
+                { flex: ratio[1], minWidth: 0 },
+                divider ? { borderLeftWidth: 1, borderLeftColor: color.rule, paddingLeft: gap } : null,
+              ]
+            : undefined
+        }
+      >
+        {right}
+      </View>
+    </View>
+  );
+}
+
+// Ledger strip: label, serif figure, note; thin rules between cells (Today, desktop and phone).
+// Desktop: one row. Tablet: the first cell on its own row, the rest below. Phones: one row of the
+// cells given (Today passes two above its main action and the rest below it).
+export type LedgerCell = { label: string; value: string; unit?: string; sub?: string };
+
+export function LedgerStrip({ cells }: { cells: LedgerCell[] }) {
+  const L = useLayout();
+  const lead = L.kind === "tablet" && cells.length > 3;
+  const rows: LedgerCell[][] = lead ? [cells.slice(0, 1), cells.slice(1)] : [cells];
+  const size = L.wide ? null : L.phone ? { fontSize: 26, lineHeight: 32 } : null;
+  return (
+    <View style={{ borderTopWidth: 1, borderTopColor: color.rule, marginVertical: space(4) }} testID="ledger-strip">
+      {rows.map((row, r) => (
+        <View
+          key={r}
+          style={{ flexDirection: "row", borderBottomWidth: r < rows.length - 1 ? 1 : 0, borderBottomColor: color.rule }}
+        >
+          {row.map((c, i) => (
+            <View
+              key={c.label}
+              accessible
+              accessibilityLabel={`${c.label}: ${c.value}${c.unit ? ` ${c.unit}` : ""}${c.sub ? `. ${c.sub}` : ""}`}
+              style={{
+                flex: 1,
+                paddingVertical: space(3),
+                paddingLeft: i === 0 ? 0 : space(L.phone ? 3 : 6),
+                paddingRight: space(2),
+                borderLeftWidth: i === 0 ? 0 : 1,
+                borderLeftColor: color.rule,
+              }}
+            >
+              <Text style={s.ledgerLabel}>{c.label}</Text>
+              <Text style={[s.ledgerValue, size, lead && (r === 0 ? { fontSize: 32, lineHeight: 38 } : { fontSize: 26, lineHeight: 32 })]}>
+                {c.value}
+                {c.unit ? <Text style={s.ledgerUnit}> {c.unit}</Text> : null}
+              </Text>
+              {c.sub ? <Text style={s.rowSub}>{c.sub}</Text> : null}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// The plum band of the handoff (agent-pause-fold): shown only while Practice is paused.
+export function PausedBand({ fill }: { fill?: boolean }) {
+  const L = useLayout();
+  if (!ART_SUPPORTED) return null;
+  return (
+    <View
+      testID="paused-band"
+      aria-hidden
+      style={{
+        backgroundColor: BAND,
+        justifyContent: "center",
+        alignItems: "center",
+        marginVertical: space(4),
+        // Full-bleed on phones and tablets: cancel the screen margins.
+        marginHorizontal: L.wide ? 0 : -L.gutter,
+        minHeight: fill && L.wide ? 420 : undefined,
+        borderRadius: L.wide ? 2 : 0,
+      }}
+    >
+      <Art name="agent-pause-fold" maxWidth={644} style={{ marginVertical: 0 }} />
+    </View>
+  );
+}
+
 export function RibbonMark({ size = 22 }: { size?: number }) {
-  // Two stacked red ribbons, after design/brand/foldmark-mark.svg.
+  // The ribbon mark alone, for compact placements (assets/brand/foldmark-mark.svg).
+  if (ART_SUPPORTED)
+    return (
+      <Image
+        source={MARK.src}
+        accessibilityRole="image"
+        accessibilityLabel="Foldmark ribbon"
+        style={{ width: (size * MARK.w) / MARK.h, height: size }}
+      />
+    );
+  // Native fallback: the same two ribbons drawn with views.
   const w = size * 0.72;
   const h = size * 0.2;
   const band: ViewStyle = {
@@ -39,16 +252,24 @@ export function RibbonMark({ size = 22 }: { size?: number }) {
   );
 }
 
-export function Header({ mode, onBack, backLabel }: { mode?: string; onBack?: () => void; backLabel?: string }) {
+export function Header({
+  mode,
+  onBack,
+  backLabel,
+  nav,
+}: {
+  mode?: string;
+  onBack?: () => void;
+  backLabel?: string;
+  nav?: boolean; // desktop: Today, Ask, Portfolio and Agent sit in the header instead of a tab bar
+}) {
+  const L = useLayout();
+  const ses = useSession();
   return (
     <View>
-      <View style={s.header}>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <RibbonMark />
-          <Text style={s.wordmark} accessibilityRole="header">
-            Foldmark
-          </Text>
-        </View>
+      <View style={[s.header, L.wide && { minHeight: 72, marginBottom: space(6) }]}>
+        <Wordmark height={L.phone ? 28 : 34} />
+        {nav && L.wide ? <NavTabs tab={ses.tab} onTab={ses.setTab} /> : <View style={{ flex: 1 }} />}
         {mode ? (
           <View style={s.modeWrap}>
             <Text style={s.mode} accessibilityLabel={`Mode: ${mode}. Simulated money only.`}>
@@ -71,10 +292,37 @@ export function Header({ mode, onBack, backLabel }: { mode?: string; onBack?: ()
   );
 }
 
+function NavTabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
+  return (
+    <View style={{ flex: 1, flexDirection: "row", marginLeft: space(14), gap: space(8) }} accessibilityRole="tablist">
+      {TABS.map((t) => {
+        const on = t === tab;
+        return (
+          <Pressable
+            key={t}
+            onPress={() => onTab(t)}
+            accessibilityRole="tab"
+            accessibilityLabel={t}
+            aria-selected={on}
+            style={{ minHeight: TOUCH, justifyContent: "center" }}
+          >
+            <Text style={[s.navText, on && { color: color.plum, fontWeight: "700" }]}>{t}</Text>
+            <View style={[s.navLine, on && { backgroundColor: color.plum }]} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function Screen({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode }) {
+  const L = useLayout();
   return (
     <View style={{ flex: 1, backgroundColor: color.paper }}>
-      <ScrollView contentContainerStyle={s.screen} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[s.screen, { paddingHorizontal: L.gutter, maxWidth: L.content + 2 * L.gutter }]}
+        keyboardShouldPersistTaps="handled"
+      >
         {children}
       </ScrollView>
       {footer}
@@ -86,9 +334,12 @@ export function Eyebrow({ children }: { children: React.ReactNode }) {
   return <Text style={s.eyebrow}>{children}</Text>;
 }
 
-export function Title({ children }: { children: React.ReactNode }) {
+export function Title({ children, display }: { children: React.ReactNode; display?: boolean }) {
+  // display: the large editorial headline of sign-in, Today and status screens.
+  const L = useLayout();
+  const big = display ? (L.wide ? { fontSize: 64, lineHeight: 70 } : L.phone ? { fontSize: 44, lineHeight: 50 } : { fontSize: 52, lineHeight: 58 }) : null;
   return (
-    <Text style={s.title} accessibilityRole="header">
+    <Text style={[s.title, big, display && { letterSpacing: -0.5 }]} accessibilityRole="header">
       {children}
     </Text>
   );
@@ -261,12 +512,12 @@ export function Sources({ sources, limitations }: { sources: Source[]; limitatio
 }
 
 export type Tab = "Today" | "Ask" | "Portfolio" | "Agent";
+const TABS: Tab[] = ["Today", "Ask", "Portfolio", "Agent"];
 
 export function TabBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
-  const tabs: Tab[] = ["Today", "Ask", "Portfolio", "Agent"];
   return (
     <View style={s.tabbar} accessibilityRole="tablist">
-      {tabs.map((t) => {
+      {TABS.map((t) => {
         const on = t === tab;
         return (
           <Pressable
@@ -332,7 +583,7 @@ export function fmtDate(iso: string): string {
 }
 
 export const s = StyleSheet.create({
-  screen: { padding: space(5), paddingBottom: space(10), maxWidth: 560, width: "100%", alignSelf: "center" },
+  screen: { paddingTop: space(5), paddingBottom: space(10), width: "100%", alignSelf: "center" },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -343,9 +594,14 @@ export const s = StyleSheet.create({
     marginBottom: space(4),
     minHeight: TOUCH,
   },
-  wordmark: { fontFamily: font.serif, fontSize: 24, color: color.ink, marginLeft: space(2) },
-  modeWrap: { borderLeftWidth: 1, borderLeftColor: color.rule, paddingLeft: space(3) },
-  mode: { fontFamily: font.serif, color: color.plum, fontSize: 15 },
+  modeWrap: { borderLeftWidth: 1, borderLeftColor: color.rule, paddingLeft: space(3), marginLeft: space(3) },
+  navText: { fontFamily: font.sans, fontSize: 16, color: color.ink },
+  navLine: { height: 2, marginTop: 6, backgroundColor: "transparent" },
+  ledgerLabel: { fontFamily: font.sans, fontSize: 14, color: color.ink, marginBottom: 2 },
+  ledgerValue: { fontFamily: font.serif, fontSize: 36, lineHeight: 42, color: color.ink, fontVariant: ["tabular-nums"] },
+  ledgerUnit: { fontFamily: font.sans, fontSize: 15, color: color.muted },
+  note: { fontFamily: font.sans, fontSize: 15, fontStyle: "italic", color: color.muted, marginBottom: space(2) },
+  mode: { fontFamily: font.serif, color: color.plum, fontSize: 17, fontWeight: "600" },
   back: { minHeight: TOUCH, justifyContent: "center", alignSelf: "flex-start" },
   backText: { fontFamily: font.sans, color: color.ink, fontSize: 15 },
   eyebrow: { fontFamily: font.sans, fontSize: 12, letterSpacing: 1.2, color: color.muted, textTransform: "uppercase", marginBottom: space(1) },

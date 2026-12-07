@@ -4,7 +4,23 @@ import { Text, View } from "react-native";
 import { api, ApiError } from "../api";
 import { useCommand, useSession } from "../session";
 import { color, space } from "../theme";
-import { Body, Button, Card, Divider, ErrorNote, Eyebrow, Field, Header, Pill, Screen, Title, s } from "../ui";
+import {
+  Art,
+  Body,
+  Button,
+  Card,
+  Columns,
+  Divider,
+  ErrorNote,
+  Eyebrow,
+  Field,
+  Header,
+  Pill,
+  Screen,
+  Title,
+  s,
+  useLayout,
+} from "../ui";
 
 export function SignIn() {
   const { go } = useSession();
@@ -15,15 +31,20 @@ export function SignIn() {
     const r = await cmd.run("send", () => api.requestCode(email.trim()));
     if (r) go({ name: "verify", email: email.trim(), ticket: r.demo_ticket ?? "" });
   }
-  return (
-    <Screen>
-      <Header />
-      <Title>Welcome.</Title>
-      <Body>Sign in or create your account with your email. We'll send you a 6-digit code; there is no password.</Body>
-      <Body muted>
-        This is a demo: codes appear in an on-screen demo inbox, not by email. Any made-up address works, so there is no
-        need to use your real one.
+  const L = useLayout();
+  // Desktop: headline and folded paper on the left, the real email-code form on the right.
+  // Phones: headline, then the fold, then the form.
+  const intro = (
+    <View>
+      <Title display>Welcome.</Title>
+      <Body style={L.wide ? { fontSize: 19, lineHeight: 28, maxWidth: 500 } : undefined}>
+        Sign in or create your account with your email. We'll send you a 6-digit code; there is no password.
       </Body>
+      <Art name="auth-paper-fold" bleed={56} />
+    </View>
+  );
+  const form = (
+    <View>
       <Field
         label="Email address"
         value={email}
@@ -35,6 +56,10 @@ export function SignIn() {
         inputMode="email"
         onSubmitEditing={valid ? send : undefined}
       />
+      <Body muted style={{ marginTop: -space(2) }}>
+        This is a demo: codes appear in an on-screen demo inbox, not by email. Any made-up address works, so there is no
+        need to use your real one.
+      </Body>
       <Button label="Send sign-in code" onPress={send} disabled={!valid} busy={cmd.busy === "send"} />
       {cmd.error ? <ErrorNote error={cmd.error} /> : null}
       <Divider />
@@ -42,6 +67,12 @@ export function SignIn() {
         Foldmark Practice uses simulated money on a synthetic market. It never asks for your brokerage password and
         cannot place real trades.
       </Body>
+    </View>
+  );
+  return (
+    <Screen>
+      <Header />
+      <Columns left={intro} right={form} ratio={[1.2, 1]} align="center" divider />
     </Screen>
   );
 }
@@ -68,11 +99,19 @@ export function Verify({ email, ticket: first }: { email: string; ticket: string
     if (r) setInbox(r.message ? r.message.body : "No message for this address yet.");
   }
   const locked = cmd.error instanceof ApiError && cmd.error.code === "INVALID_OR_EXPIRED_CODE";
-  return (
-    <Screen>
-      <Header onBack={back} />
-      <Title>Check your inbox.</Title>
-      <Body>Enter the 6-digit code sent to {email}. It expires in 10 minutes and works once.</Body>
+  const L = useLayout();
+  const intro = (
+    <View>
+      <Title display>Check your inbox.</Title>
+      <Body style={L.wide ? { fontSize: 19, lineHeight: 28, maxWidth: 500 } : undefined}>
+        Enter the 6-digit code sent to {email}. It expires in 10 minutes and works once.
+      </Body>
+      {/* The printer's mark sits between the instructions and the code field. */}
+      <Art name="verification-fold-line" maxWidth={L.wide ? 420 : 486} align={L.wide ? "flex-start" : "center"} />
+    </View>
+  );
+  const form = (
+    <View>
       <Field
         label="Verification code"
         value={code}
@@ -104,6 +143,12 @@ export function Verify({ email, ticket: first }: { email: string; ticket: string
           </Text>
         ) : null}
       </Card>
+    </View>
+  );
+  return (
+    <Screen>
+      <Header onBack={back} />
+      <Columns left={intro} right={form} ratio={[1.2, 1]} align="center" divider />
     </Screen>
   );
 }
@@ -118,22 +163,34 @@ export function ChooseStart() {
       setTab("Today");
     }
   }
+  const L = useLayout();
+  const start = (
+    <View>
+      <Eyebrow>Getting started</Eyebrow>
+      <Title display>Try it before you connect.</Title>
+      <Body style={L.wide ? { fontSize: 19, lineHeight: 28, maxWidth: 520 } : undefined}>
+        Start with a sample portfolio: CAD 2,000 split between a sample US ETF and a sample Canadian ETF.
+      </Body>
+      {/* The leaf boat sits between the explanation and the sample action. */}
+      <Art name="sample-leaf-boat" maxWidth={L.wide ? 500 : 536} bleed={56} />
+      <Button label="Use a sample portfolio" onPress={sample} busy={cmd.busy === "sample"} />
+      {cmd.error ? <ErrorNote error={cmd.error} /> : null}
+    </View>
+  );
+  const broker = (
+    <View style={L.wide ? undefined : { marginTop: space(6), borderTopWidth: 1, borderTopColor: color.rule, paddingTop: space(4) }}>
+      <Text style={s.h3}>Connect my brokerage</Text>
+      <Body muted>
+        Unavailable in this build. A view-only connection needs an approved provider and its authorised scopes.
+        Foldmark will never ask for your brokerage password or for permission to move money.
+      </Body>
+      <Pill text="Not available" tone="ink" />
+    </View>
+  );
   return (
     <Screen>
       <Header />
-      <Eyebrow>Getting started</Eyebrow>
-      <Title>Try it before you connect.</Title>
-      <Body>Start with a sample portfolio: CAD 2,000 split between a sample US ETF and a sample Canadian ETF.</Body>
-      <Button label="Use a sample portfolio" onPress={sample} busy={cmd.busy === "sample"} />
-      {cmd.error ? <ErrorNote error={cmd.error} /> : null}
-      <Card>
-        <Text style={s.h3}>Connect my brokerage</Text>
-        <Body muted>
-          Unavailable in this build. A view-only connection needs an approved provider and its authorised scopes.
-          Foldmark will never ask for your brokerage password or for permission to move money.
-        </Body>
-        <Pill text="Not available" tone="ink" />
-      </Card>
+      <Columns left={start} right={broker} ratio={[1.4, 1]} align="center" divider />
     </Screen>
   );
 }
