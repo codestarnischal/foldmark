@@ -118,6 +118,16 @@ class FoldmarkService:
         if self.halted:
             raise ServiceError("ENGINE_HALTED", "the engine stopped after an integrity check failed; nothing "
                                "will run until an operator investigates", 503, "contact support")
+        self.refuse_during_incident()
+
+    def refuse_during_incident(self) -> None:
+        """Incident shutdown, opened by an operator (``axiom ops incident open``). Read from the
+        database on every call, so a shutdown raised by another process applies at once and
+        survives a restart."""
+        if self.store.incident() is not None:
+            raise ServiceError("INCIDENT_SHUTDOWN", "Foldmark is shut down while its operator investigates an "
+                               "incident. Your Practice account is unchanged and nothing will run until "
+                               "the shutdown is lifted.", 503, "try again later")
 
     # -- helpers -------------------------------------------------------------------------------
     def _sources(self, at: datetime) -> list[dict[str, str]]:
@@ -144,6 +154,7 @@ class FoldmarkService:
 
     # -- auth ----------------------------------------------------------------------------------
     def request_code(self, email: str) -> dict[str, Any]:
+        self.refuse_during_incident()
         ticket = self.store.request_code(email)
         out = {"status": "CODE_SENT_IF_ALLOWED",
                "delivery": "local demo mailbox" if self.settings.mailbox == "local" else "none"}
@@ -152,6 +163,7 @@ class FoldmarkService:
         return out
 
     def verify_code(self, email: str, code: str) -> dict[str, Any]:
+        self.refuse_during_incident()
         token, user, created = self.store.verify_code(email, code)
         return {"token": token, "user_id": user, "new_user": created,
                 "has_practice_account": self.store.clock_session(user) is not None}
@@ -691,6 +703,8 @@ class FoldmarkService:
         info["last_tick_at"] = datetime.fromtimestamp(now, UTC).isoformat()
         if self.halted:
             return {"halted": self.halted}
+        if self.store.incident() is not None:
+            return {"incident": True}  # nothing runs during an incident shutdown
         last = info.get("last_check_ts")
         if last is None or now - last >= self.settings.chain_check_seconds:
             info["last_check_ts"] = now
@@ -791,9 +805,15 @@ class FoldmarkService:
                            "started_at": info["started_at"], "last_tick_at": info["last_tick_at"],
                            "tick_age_seconds": age, "ticks": info["ticks"], "tick_seconds": info["tick_seconds"]},
                 "halted": self.halted is not None, "integrity": self.integrity,
+                "incident": self._incident_public(),
                 "jobs": {"counts": js["counts"], "failed": len(js["failed"]),
                          "last_finished_at": js["last_finished_at"]},
                 "forecast_store": self.forecasts.counts()}
+
+    def _incident_public(self) -> dict[str, Any]:
+        """Whether an incident shutdown is open and since when; the operator's reason is not shown."""
+        inc = self.store.incident()
+        return {"open": inc is not None, "since": inc["opened_at"] if inc else None}
 
     def system_status(self, user: str) -> dict[str, Any]:
         out = self.engine_health() | {"halt_reason": self.halted, "mode": "PRACTICE", "live_trading": False,

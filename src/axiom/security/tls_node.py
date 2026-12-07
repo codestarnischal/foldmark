@@ -94,15 +94,37 @@ def _final_group(seen: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def _common_name(peer: Any) -> str | None:
+    """The commonName of a peer certificate as returned by ``getpeercert()``, or None."""
+    for rdn in (peer or {}).get("subject", ()):
+        for key, value in rdn:
+            if key == "commonName":
+                return str(value)
+    return None
+
+
 def _emit(obj: dict[str, Any]) -> None:
     sys.stdout.write(json.dumps(obj, sort_keys=True) + "\n")
     sys.stdout.flush()
 
 
-def serve(cert: str, key: str, connections: int, timeout: float) -> int:
+def serve(
+    cert: str,
+    key: str,
+    connections: int,
+    timeout: float,
+    client_ca: str | None = None,
+    client_crl: str | None = None,
+) -> int:
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_3
     ctx.load_cert_chain(cert, key)
+    if client_ca:  # workload authentication: the client must present a certificate from this CA
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        ctx.load_verify_locations(cafile=client_ca)
+        if client_crl:
+            ctx.load_verify_locations(cafile=client_crl)
+            ctx.verify_flags |= ssl.VERIFY_CRL_CHECK_LEAF
     with socket.create_server(("127.0.0.1", 0)) as listener:
         listener.settimeout(timeout)
         _emit(
@@ -125,12 +147,14 @@ def serve(cert: str, key: str, connections: int, timeout: float) -> int:
                 with ctx.wrap_socket(raw, server_side=True) as tls:
                     tls.recv(4096)
                     tls.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nloopback\n")
+                    client_cn = _common_name(tls.getpeercert())
                     _emit(
                         {
                             "event": "handshake",
                             "ok": True,
                             "version": tls.version(),
                             "cipher": (tls.cipher() or ("",))[0],
+                            "client_subject": client_cn,
                             **_final_group(seen),
                         }
                     )
@@ -140,9 +164,25 @@ def serve(cert: str, key: str, connections: int, timeout: float) -> int:
     return 0
 
 
-def connect(port: int, cafile: str, hostname: str, crl: str | None, timeout: float) -> int:
-    ctx = ssl.create_default_context(cafile=cafile)
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+def connect(
+    port: int,
+    cafile: str | None,
+    hostname: str,
+    crl: str | None,
+    timeout: float,
+    cert: str | None = None,
+    key: str | None = None,
+    tls12_only: bool = False,
+    host: str = "127.0.0.1",
+) -> int:
+    ctx = ssl.create_default_context(cafile=cafile)  # cafile None: the system trust store
+    if tls12_only:  # stands in for a legacy peer that cannot do TLS 1.3 (so no hybrid group)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+    else:
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    if cert and key:
+        ctx.load_cert_chain(cert, key)
     if crl:
         ctx.load_verify_locations(cafile=crl)
         ctx.verify_flags |= ssl.VERIFY_CRL_CHECK_LEAF
@@ -150,9 +190,9 @@ def connect(port: int, cafile: str, hostname: str, crl: str | None, timeout: flo
     _watch(ctx, "read", seen)
     result: dict[str, Any] = {"event": "client", "openssl": ssl.OPENSSL_VERSION}
     try:
-        with socket.create_connection(("127.0.0.1", port), timeout=timeout) as raw:
+        with socket.create_connection((host, port), timeout=timeout) as raw:
             with ctx.wrap_socket(raw, server_hostname=hostname) as tls:
-                tls.sendall(b"GET / HTTP/1.0\r\nHost: localhost\r\n\r\n")
+                tls.sendall(f"HEAD / HTTP/1.0\r\nHost: {hostname}\r\n\r\n".encode())
                 reply = tls.recv(4096)
                 result.update(
                     ok=True,
@@ -181,16 +221,24 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--key", required=True)
     s.add_argument("--connections", type=int, default=1)
     s.add_argument("--timeout", type=float, default=10.0)
+    s.add_argument("--client-ca")
+    s.add_argument("--client-crl")
     c = sub.add_parser("client")
     c.add_argument("--port", type=int, required=True)
-    c.add_argument("--cafile", required=True)
+    c.add_argument("--cafile")
+    c.add_argument("--host", default="127.0.0.1")
     c.add_argument("--hostname", default="localhost")
     c.add_argument("--crl")
     c.add_argument("--timeout", type=float, default=10.0)
+    c.add_argument("--cert")
+    c.add_argument("--key")
+    c.add_argument("--tls12-only", action="store_true")
     a = p.parse_args(argv)
     if a.role == "server":
-        return serve(a.cert, a.key, a.connections, a.timeout)
-    return connect(a.port, a.cafile, a.hostname, a.crl, a.timeout)
+        return serve(a.cert, a.key, a.connections, a.timeout, a.client_ca, a.client_crl)
+    return connect(
+        a.port, a.cafile, a.hostname, a.crl, a.timeout, a.cert, a.key, a.tls12_only, a.host
+    )
 
 
 if __name__ == "__main__":

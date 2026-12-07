@@ -16,7 +16,7 @@ tested against a contract double, and kept off by a hard default. The Render dem
 | G0 Repository baseline | **met** | Section G0 below | none |
 | G1 Engine and evidence | in progress: data plane, order routing and EXP-0004 preregistration done; real-data evaluation blocked | `tests/unit/test_dataplane.py` (17), `axiom dataplane`; `tests/unit/test_routing.py` (44), `axiom routing drill` (29/29); `tests/unit/test_execution_aware.py` (13), `axiom research eap-synthetic` | Licensed equity/ETF prices (operator: provider contract and key); broker sandbox (operator: SnapTrade partner keys) |
 | G2 Ask and interface | **met (SYNTHETIC, web build)** | G2a: `docs/ASK_FOLDMARK.md`; `tests/integration/test_ask_flows.py` (9), `tests/unit/test_ask_grounding.py` (12). G2b: `scripts/e2e_mobile.sh` (49 on-screen checks, 0 page or console errors, 15 views at 390, 768 and 1,440 px); `design/ASSET_USAGE.md`; `docs/evidence/g2/contact-{390,768,1440}.jpg` | none for the Practice flows. An opt-in language provider needs an operator decision and a provider key (billed). Native iOS/Android runs need a simulator or device |
-| G3 Cloud and security | in progress (security controls on loopback) | `tests/unit/test_security.py` | |
+| G3 Cloud and security | in progress: G3a security controls and acceptance matrix **done** (loopback, SYNTHETIC); G3b infrastructure pending | `docs/SECURITY.md`; `uv run axiom security acceptance` (56/56 rows; `docs/evidence/g3/security-acceptance.md`); `tests/integration/test_security_ops.py` (5), `tests/unit/test_security.py` (11) | Real-endpoint TLS measurements and KMS-backed keys need an AWS account and an approved test context (operator) |
 | G4 Live shadow | not started | | |
 | G5 Approved limited live | **no-go by default** | | |
 
@@ -95,6 +95,26 @@ tested against a contract double, and kept off by a hard default. The Render dem
   decoded before capture; `scripts/verify.sh` exit 0 in 70 s, 310 tests, acceptance 47/47,
   routing drill 29/29. Reduced contact sheets: `docs/evidence/g2/`. Not exercised: native
   iOS/Android builds (no simulator here), screen readers on devices.
+
+- **2026-12-07 G3a.** Security acceptance matrix (`src/axiom/security/acceptance.py`,
+  `uv run axiom security acceptance`, now a `scripts/verify.sh` step): 56 positive and negative
+  rows, each observed when it runs, on loopback and SYNTHETIC data. Transport (13): the 9 G0
+  scenarios plus a refused TLS 1.2 downgrade and mutual TLS for an internal workload (accepted
+  with X25519MLKEM768; missing and revoked workload certificates refused). Identity (4),
+  authorization (13: cross-tenant reads and commands, stale digest, outdated draft, outdated run
+  plan, expired proposal, and four order-routing drill scenarios), receipts (4), keys (9),
+  recovery (7) and incident (6). New controls: **incident shutdown** (`axiom ops incident
+  open|clear|status`: revokes every session, voids unused codes, stops autoplay, refuses sign-in
+  and commands with 503 `INCIDENT_SHUTDOWN`, idles the worker, survives a restart, needs a
+  recorded clear; append-only log) and **signed backup and verified restore** (`axiom ops
+  keygen|backup|restore|restore-drill`: SQLite online backup, ML-DSA-65 signed manifest, restore
+  only into an empty directory, refused on an altered file, an edited or foreign-signed manifest,
+  or a ledger whose hash chain fails at start-up). `axiom security probe HOST` measures a real
+  endpoint's negotiated group; from this container it fails (`Name or service not known`: no
+  direct DNS behind the intercepting proxy), so every real hop is listed as documented or not
+  measured in `docs/SECURITY.md`, with AWS sources found by web search. Observed:
+  `scripts/verify.sh` exit 0 in 65 s; 315 tests; acceptance 47/47; security 56/56; routing drill
+  29/29.
 
 ## G0 Repository baseline
 

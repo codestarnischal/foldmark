@@ -59,6 +59,13 @@ CREATE TABLE IF NOT EXISTS practice_runs (
     rule_version INTEGER NOT NULL, start_session INTEGER NOT NULL, sessions INTEGER NOT NULL,
     schedule TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
     result TEXT);
+CREATE TABLE IF NOT EXISTS incident_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK (kind IN ('OPEN', 'CLEAR')),
+    at TEXT NOT NULL, actor TEXT NOT NULL, reason TEXT NOT NULL, effects TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS incident_events_append_only_update BEFORE UPDATE ON incident_events
+BEGIN SELECT RAISE(ABORT, 'incident events are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS incident_events_append_only_delete BEFORE DELETE ON incident_events
+BEGIN SELECT RAISE(ABORT, 'incident events are append-only'); END;
 """
 
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,63}$")
@@ -269,6 +276,59 @@ class ProductStore:
     def stop_all_autoplay(self, reason: str) -> None:
         self.conn.execute("UPDATE autoplay SET enabled=0, next_at=NULL, stopped_reason=? WHERE enabled=1",
                           (reason,))
+
+    # -- incident shutdown (operator only; append-only log) ------------------------------------
+    def incident(self) -> dict[str, Any] | None:
+        """The open incident, or None. The latest event decides: OPEN means shut down."""
+        row = self.conn.execute("SELECT seq, kind, at, actor, reason FROM incident_events "
+                                "ORDER BY seq DESC LIMIT 1").fetchone()
+        if row is None or row[1] != "OPEN":
+            return None
+        return {"seq": row[0], "opened_at": row[2], "actor": row[3], "reason": row[4]}
+
+    def incident_log(self) -> list[dict[str, Any]]:
+        return [{"seq": r[0], "kind": r[1], "at": r[2], "actor": r[3], "reason": r[4],
+                 "effects": json.loads(r[5])}
+                for r in self.conn.execute("SELECT seq, kind, at, actor, reason, effects "
+                                           "FROM incident_events ORDER BY seq")]
+
+    def open_incident(self, reason: str, actor: str) -> dict[str, Any]:
+        """Shut the service down for an incident, in one transaction: every session is revoked,
+        every unused sign-in code is voided and every autoplay is stopped. While the incident is
+        open, sign-in and every command are refused (the service checks ``incident()``), and the
+        state survives a restart. Only ``clear_incident`` reopens the service."""
+        reason, actor = reason.strip(), actor.strip()
+        if not reason or not actor:
+            raise ValueError("an incident needs a reason and an actor")
+        now = _iso(self.clock())
+        with self._tx() as c:
+            last = c.execute("SELECT kind FROM incident_events ORDER BY seq DESC LIMIT 1").fetchone()
+            if last is not None and last[0] == "OPEN":
+                raise ValueError("an incident is already open")
+            effects = {
+                "sessions_revoked": c.execute("UPDATE sessions SET revoked=1 WHERE revoked=0").rowcount,
+                "codes_voided": c.execute("UPDATE login_codes SET used=1 WHERE used=0").rowcount,
+                "autoplay_stopped": c.execute(
+                    "UPDATE autoplay SET enabled=0, next_at=NULL, stopped_reason='incident shutdown' "
+                    "WHERE enabled=1").rowcount,
+            }
+            c.execute("INSERT INTO incident_events (kind, at, actor, reason, effects) VALUES ('OPEN',?,?,?,?)",
+                      (now, actor, reason, json.dumps(effects, sort_keys=True)))
+        return {"status": "INCIDENT_OPEN", "opened_at": now, "actor": actor, "reason": reason, **effects}
+
+    def clear_incident(self, reason: str, actor: str) -> dict[str, Any]:
+        """Reopen after an incident. Revoked sessions stay revoked: everyone signs in again."""
+        reason, actor = reason.strip(), actor.strip()
+        if not reason or not actor:
+            raise ValueError("clearing an incident needs a reason and an actor")
+        now = _iso(self.clock())
+        with self._tx() as c:
+            last = c.execute("SELECT kind FROM incident_events ORDER BY seq DESC LIMIT 1").fetchone()
+            if last is None or last[0] != "OPEN":
+                raise ValueError("no incident is open")
+            c.execute("INSERT INTO incident_events (kind, at, actor, reason, effects) VALUES ('CLEAR',?,?,?,?)",
+                      (now, actor, reason, json.dumps({}, sort_keys=True)))
+        return {"status": "INCIDENT_CLEARED", "cleared_at": now, "actor": actor, "reason": reason}
 
     # -- receipts (append-only, content-addressed) ---------------------------------------------
     def record_receipt(self, user_id: str, kind: str, body: dict[str, Any]) -> str:

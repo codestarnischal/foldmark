@@ -9,7 +9,8 @@ configuration, and checks both the outcome and the group seen in the ServerHello
 The scenarios are the transport rows of the security acceptance matrix (docs/SECURITY.md):
 hybrid negotiation, a refused classical-only client, allowed fallback on a public-viewer endpoint,
 refused fallback on a hybrid-only internal link, wrong hostname, revoked, expired and untrusted
-certificates.
+certificates, a refused TLS 1.2 downgrade, and mutual TLS for an internal workload (accepted,
+missing certificate, revoked certificate).
 """
 
 from __future__ import annotations
@@ -66,6 +67,10 @@ class Pki:
     revoked_key: Path
     crl: Path
     other_ca: Path
+    worker_cert: Path
+    worker_key: Path
+    worker_revoked_cert: Path
+    worker_revoked_key: Path
 
 
 def _name(cn: str) -> x509.Name:
@@ -156,6 +161,33 @@ def _leaf(
     return cert, key
 
 
+WORKER_NAME = "worker.foldmark.internal"
+
+
+def _client_leaf(
+    ca: x509.Certificate, ca_key: ec.EllipticCurvePrivateKey, now: dt.datetime
+) -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
+    """A workload (client) certificate for mutual TLS on an internal link."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(_name(WORKER_NAME))
+        .issuer_name(ca.subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - dt.timedelta(minutes=5))
+        .not_valid_after(now + dt.timedelta(hours=12))
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName(WORKER_NAME)]), critical=False)
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+        .add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False
+        )
+        .sign(ca_key, hashes.SHA256())
+    )
+    return cert, key
+
+
 def make_test_pki(directory: Path) -> Pki:
     """A temporary CA, a valid, an expired and a revoked leaf for `localhost`, a CRL, a second CA."""
     now = dt.datetime.now(dt.UTC)
@@ -166,6 +198,8 @@ def make_test_pki(directory: Path) -> Pki:
     revoked, revoked_key = _leaf(
         ca, ca_key, now - dt.timedelta(minutes=5), now + dt.timedelta(days=1)
     )
+    worker, worker_key = _client_leaf(ca, ca_key, now)
+    worker_revoked, worker_revoked_key = _client_leaf(ca, ca_key, now)
     crl = (
         x509.CertificateRevocationListBuilder()
         .issuer_name(ca.subject)
@@ -174,6 +208,12 @@ def make_test_pki(directory: Path) -> Pki:
         .add_revoked_certificate(
             x509.RevokedCertificateBuilder()
             .serial_number(revoked.serial_number)
+            .revocation_date(now - dt.timedelta(minutes=1))
+            .build()
+        )
+        .add_revoked_certificate(
+            x509.RevokedCertificateBuilder()
+            .serial_number(worker_revoked.serial_number)
             .revocation_date(now - dt.timedelta(minutes=1))
             .build()
         )
@@ -194,6 +234,10 @@ def make_test_pki(directory: Path) -> Pki:
         revoked_key=directory / "revoked.key",
         crl=directory / "crl.pem",
         other_ca=directory / "other-ca.pem",
+        worker_cert=directory / "worker.pem",
+        worker_key=directory / "worker.key",
+        worker_revoked_cert=directory / "worker-revoked.pem",
+        worker_revoked_key=directory / "worker-revoked.key",
     )
     paths.ca.write_bytes(ca.public_bytes(pem))
     paths.other_ca.write_bytes(other.public_bytes(pem))
@@ -204,6 +248,10 @@ def make_test_pki(directory: Path) -> Pki:
     _write_key(paths.good_key, good_key)
     _write_key(paths.expired_key, expired_key)
     _write_key(paths.revoked_key, revoked_key)
+    paths.worker_cert.write_bytes(worker.public_bytes(pem))
+    paths.worker_revoked_cert.write_bytes(worker_revoked.public_bytes(pem))
+    _write_key(paths.worker_key, worker_key)
+    _write_key(paths.worker_revoked_key, worker_revoked_key)
     return paths
 
 
@@ -238,6 +286,10 @@ class Scenario:
     check_crl: bool = False
     expect_error: str | None = None
     covers: str = ""
+    require_client_cert: bool = False  # server demands a workload certificate (mutual TLS)
+    client_cert: str | None = None  # "worker" or "worker_revoked"
+    tls12_client: bool = False
+    expect_client: str | None = None  # client subject the server must report
 
 
 @dataclass
@@ -326,6 +378,45 @@ SCENARIOS: tuple[Scenario, ...] = (
         expect_error="unable to get local issuer",
         covers="trust anchor check",
     ),
+    Scenario(
+        "TLS 1.2-only client refused on a hybrid-only link",
+        HYBRID_ONLY,
+        PUBLIC_VIEWER,
+        False,
+        tls12_client=True,
+        expect_error="protocol version",
+        covers="forbidden downgrade to TLS 1.2 (no hybrid group exists there)",
+    ),
+    Scenario(
+        "internal mTLS: workload certificate accepted",
+        HYBRID_ONLY,
+        HYBRID_ONLY,
+        True,
+        HYBRID,
+        require_client_cert=True,
+        client_cert="worker",
+        expect_client=WORKER_NAME,
+        covers="workload authentication on a hybrid-only internal link",
+    ),
+    Scenario(
+        "internal mTLS: missing workload certificate refused",
+        HYBRID_ONLY,
+        HYBRID_ONLY,
+        False,
+        require_client_cert=True,
+        expect_error="certificate required",
+        covers="unauthenticated workload refused",
+    ),
+    Scenario(
+        "internal mTLS: revoked workload certificate refused",
+        HYBRID_ONLY,
+        HYBRID_ONLY,
+        False,
+        require_client_cert=True,
+        client_cert="worker_revoked",
+        expect_error="revoked",
+        covers="revoked workload credential (CRL) refused by the server",
+    ),
 )
 
 
@@ -339,10 +430,10 @@ def _read_json(line: str) -> dict[str, Any]:
 def run_scenario(sc: Scenario, pki: Pki, directory: Path, timeout: float = 15.0) -> ScenarioResult:
     cert = getattr(pki, f"{sc.server_cert}_cert")
     key = getattr(pki, f"{sc.server_cert}_key")
-    server = _child(
-        ["server", "--cert", str(cert), "--key", str(key), "--timeout", str(timeout)],
-        _conf(directory, sc.server_groups),
-    )
+    server_args = ["server", "--cert", str(cert), "--key", str(key), "--timeout", str(timeout)]
+    if sc.require_client_cert:
+        server_args += ["--client-ca", str(pki.ca), "--client-crl", str(pki.crl)]
+    server = _child(server_args, _conf(directory, sc.server_groups))
     try:
         assert server.stdout is not None
         hello = _read_json(server.stdout.readline())
@@ -368,6 +459,15 @@ def run_scenario(sc: Scenario, pki: Pki, directory: Path, timeout: float = 15.0)
         ]
         if sc.check_crl:
             args += ["--crl", str(pki.crl)]
+        if sc.client_cert:
+            args += [
+                "--cert",
+                str(getattr(pki, f"{sc.client_cert}_cert")),
+                "--key",
+                str(getattr(pki, f"{sc.client_cert}_key")),
+            ]
+        if sc.tls12_client:
+            args += ["--tls12-only"]
         client = _child(args, _conf(directory, sc.client_groups))
         out, err = client.communicate(timeout=timeout)
         observed = _read_json(out.splitlines()[-1]) if out.strip() else {"error": err[-300:]}
@@ -382,6 +482,9 @@ def run_scenario(sc: Scenario, pki: Pki, directory: Path, timeout: float = 15.0)
             passed and observed.get("version") == "TLSv1.3" and observed.get("cipher") == CIPHER
         )
         passed = passed and str(observed.get("status_line", "")).startswith("HTTP/1.0 200")
+        if sc.expect_client:
+            expected += f", client authenticated as {sc.expect_client}"
+            passed = passed and server_line.get("client_subject") == sc.expect_client
     else:
         expected = "handshake refused" + (f" ({sc.expect_error})" if sc.expect_error else "")
         passed = observed.get("ok") is False and not str(observed.get("status_line", ""))
@@ -399,6 +502,44 @@ def run_suite(scenarios: tuple[Scenario, ...] = SCENARIOS) -> list[ScenarioResul
         directory = Path(temp)
         pki = make_test_pki(directory)
         return [run_scenario(sc, pki, directory) for sc in scenarios]
+
+
+def probe(
+    host: str, port: int = 443, policy: str = "viewer", timeout: float = 10.0
+) -> dict[str, Any]:
+    """Measure one real endpoint: TLS version, cipher and the key-exchange group in its ServerHello.
+
+    ``policy`` is ``viewer`` (offer hybrid first, accept classical) or ``hybrid-only``. The
+    certificate is checked against the system trust store and the host name. Run it from the
+    network whose path you mean to measure: behind an intercepting proxy the result describes the
+    proxy, not the endpoint.
+    """
+    groups = PUBLIC_VIEWER if policy == "viewer" else HYBRID_ONLY
+    with tempfile.TemporaryDirectory(prefix="foldmark-probe-") as temp:
+        args = [
+            "client",
+            "--host",
+            host,
+            "--hostname",
+            host,
+            "--port",
+            str(port),
+            "--timeout",
+            str(timeout),
+        ]
+        client = _child(args, _conf(Path(temp), groups))
+        out, err = client.communicate(timeout=timeout + 5)
+    observed = _read_json(out.splitlines()[-1]) if out.strip() else {"error": err[-300:]}
+    proxied = any(os.environ.get(k) for k in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY"))
+    return {
+        "host": host,
+        "port": port,
+        "policy": policy,
+        "offered": groups,
+        "interpreter_openssl": ssl.OPENSSL_VERSION,
+        "proxy_variables_set": proxied,
+        **observed,
+    }
 
 
 def render(results: list[ScenarioResult]) -> str:
@@ -424,4 +565,12 @@ if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(0 if all(r.passed for r in res) else 1)
 
 
-__all__ = ["SCENARIOS", "Scenario", "ScenarioResult", "make_test_pki", "render", "run_suite"]
+__all__ = [
+    "SCENARIOS",
+    "Scenario",
+    "ScenarioResult",
+    "make_test_pki",
+    "probe",
+    "render",
+    "run_suite",
+]

@@ -459,6 +459,119 @@ def _research_eap_synthetic(args: argparse.Namespace) -> int:
     return 0
 
 
+def _security_acceptance(args: argparse.Namespace) -> int:
+    from axiom.security import acceptance
+
+    rows = acceptance.run_matrix(transport=not args.no_transport)
+    print(acceptance.render(rows))
+    if args.json:
+        Path(args.json).write_text(acceptance.as_json(rows) + "\n")
+        print(f"rows written to {args.json}")
+    if args.markdown:
+        Path(args.markdown).write_text(acceptance.markdown(rows) + "\n")
+        print(f"table written to {args.markdown}")
+    return 0 if rows and all(r.passed for r in rows) else 1
+
+
+def _security_tls(args: argparse.Namespace) -> int:
+    from axiom.security import pqtls
+
+    results = pqtls.run_suite()
+    print(pqtls.render(results))
+    return 0 if all(r.passed for r in results) else 1
+
+
+def _security_probe(args: argparse.Namespace) -> int:
+    import json as _json
+
+    from axiom.security import pqtls
+
+    out = pqtls.probe(args.host, args.port, args.policy)
+    print(_json.dumps(out, indent=2, sort_keys=True))
+    if out.get("proxy_variables_set"):
+        print("note: proxy variables are set; behind an intercepting proxy this measures the proxy")
+    return 0 if out.get("ok") else 1
+
+
+def _data_dir(args: argparse.Namespace) -> Path:
+    return Path(args.data_dir or os.environ.get("FOLDMARK_DATA_DIR", "var/foldmark-demo"))
+
+
+def _ops_incident(args: argparse.Namespace) -> int:
+    import json as _json
+
+    from axiom.api import ops
+
+    try:
+        out = ops.incident(_data_dir(args), args.action, args.reason, args.actor)
+    except ops.OpsError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+    print(_json.dumps(out, indent=2, sort_keys=True))
+    return 0
+
+
+def _ops_keygen(args: argparse.Namespace) -> int:
+    from datetime import UTC, datetime
+
+    from axiom.security.signing import KeyRegistry, LocalMLDSA65Signer
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    key, reg = out / "backup-signing.key", out / "key-registry.json"
+    if key.exists() or reg.exists():
+        print(f"refused: {out} already holds a key; rotate instead of overwriting", file=sys.stderr)
+        return 1
+    signer = LocalMLDSA65Signer()
+    signer.save(key)
+    reg.write_text(KeyRegistry.start(signer, datetime.now(UTC).isoformat()).to_json() + "\n")
+    print(f"ML-DSA-65 backup signing key written to {key} (mode 0600; keep it outside data directories)")
+    print(f"key registry: {reg}; pinned root key id: {signer.key_id}")
+    return 0
+
+
+def _ops_backup(args: argparse.Namespace) -> int:
+    import json as _json
+
+    from axiom.api import ops
+    from axiom.security.signing import LocalMLDSA65Signer
+
+    try:
+        m = ops.backup(_data_dir(args), Path(args.out), LocalMLDSA65Signer.load(Path(args.signing_key)))
+    except ops.OpsError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+    print(_json.dumps({k: v for k, v in m.items() if k != "signature"}, indent=2, sort_keys=True))
+    return 0
+
+
+def _ops_restore(args: argparse.Namespace) -> int:
+    import json as _json
+
+    from axiom.api import ops
+    from axiom.security.signing import KeyRegistry
+
+    try:
+        out = ops.restore(Path(args.backup), Path(args.data_dir),
+                          KeyRegistry.from_json(Path(args.registry).read_text()), args.pinned_root)
+    except ops.OpsError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+    print(_json.dumps(out, indent=2, sort_keys=True))
+    return 0
+
+
+def _ops_restore_drill(args: argparse.Namespace) -> int:
+    from axiom.api import ops
+
+    with tempfile.TemporaryDirectory(prefix="foldmark-restore-drill-") as tmp:
+        steps = ops.restore_drill(Path(tmp))
+    print(ops.drill_report(steps))
+    if args.json:
+        Path(args.json).write_text(ops.drill_json(steps) + "\n")
+    return 0 if all(s.passed for s in steps) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="axiom", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -533,6 +646,45 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--seed", type=int, default=11)
     r.add_argument("--ablations", action="store_true", help="also run every one-component ablation")
     r.set_defaults(fn=_research_eap_synthetic)
+    s = sub.add_parser("security", help="security acceptance checks (loopback, SYNTHETIC)")
+    ss = s.add_subparsers(dest="security_cmd", required=True)
+    r = ss.add_parser("acceptance", help="run the security acceptance matrix (docs/SECURITY.md)")
+    r.add_argument("--json", help="also write the rows as JSON to this path")
+    r.add_argument("--markdown", help="also write the rows as a Markdown table to this path")
+    r.add_argument("--no-transport", action="store_true", help="skip the TLS rows")
+    r.set_defaults(fn=_security_acceptance)
+    r = ss.add_parser("tls", help="hybrid TLS 1.3 loopback scenarios only")
+    r.set_defaults(fn=_security_tls)
+    r = ss.add_parser("probe", help="measure a real endpoint's TLS version and key-exchange group")
+    r.add_argument("host")
+    r.add_argument("--port", type=int, default=443)
+    r.add_argument("--policy", choices=("viewer", "hybrid-only"), default="viewer")
+    r.set_defaults(fn=_security_probe)
+    s = sub.add_parser("ops", help="operator tools: incident shutdown, signed backup and restore")
+    os_ = s.add_subparsers(dest="ops_cmd", required=True)
+    r = os_.add_parser("incident", help="open, clear or show an incident shutdown")
+    r.add_argument("action", choices=("open", "clear", "status"))
+    r.add_argument("--data-dir", help="defaults to FOLDMARK_DATA_DIR or var/foldmark-demo")
+    r.add_argument("--reason", default="")
+    r.add_argument("--actor", default=os.environ.get("USER", ""))
+    r.set_defaults(fn=_ops_incident)
+    r = os_.add_parser("keygen", help="create an ML-DSA-65 backup signing key and its registry")
+    r.add_argument("--out", required=True, help="a directory outside every data directory")
+    r.set_defaults(fn=_ops_keygen)
+    r = os_.add_parser("backup", help="online backup of a data directory with a signed manifest")
+    r.add_argument("--data-dir")
+    r.add_argument("--out", required=True)
+    r.add_argument("--signing-key", required=True)
+    r.set_defaults(fn=_ops_backup)
+    r = os_.add_parser("restore", help="verify a backup and restore it into a new directory")
+    r.add_argument("--backup", required=True)
+    r.add_argument("--data-dir", required=True)
+    r.add_argument("--registry", required=True)
+    r.add_argument("--pinned-root", required=True)
+    r.set_defaults(fn=_ops_restore)
+    r = os_.add_parser("restore-drill", help="back up, restore and tamper in temporary directories")
+    r.add_argument("--json")
+    r.set_defaults(fn=_ops_restore_drill)
     s = sub.add_parser("serve", help="run the local Practice API on loopback (demo, SYNTHETIC)")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))

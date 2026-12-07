@@ -1,0 +1,455 @@
+{
+  "generated_at": "2026-12-07T16:38:54.333995+00:00",
+  "rows": [
+    {
+      "area": "transport",
+      "control": "hybrid key establishment with a modern client",
+      "case": "hybrid negotiated",
+      "expected": "handshake succeeds with X25519MLKEM768",
+      "observed": "TLSv1.3 X25519MLKEM768",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "forbidden fallback, enforced by the server",
+      "case": "classical-only client refused by hybrid-only server",
+      "expected": "handshake refused",
+      "observed": "refused: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1035)",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "viewer compatibility policy, modern client",
+      "case": "public viewer prefers hybrid",
+      "expected": "handshake succeeds with X25519MLKEM768",
+      "observed": "TLSv1.3 X25519MLKEM768",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "allowed fallback (recorded) for an old client",
+      "case": "public viewer allows classical fallback",
+      "expected": "handshake succeeds with X25519",
+      "observed": "TLSv1.3 X25519",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "forbidden fallback, enforced by the client on an internal link",
+      "case": "hybrid-required client refuses classical-only server",
+      "expected": "handshake refused",
+      "observed": "refused: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1035)",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "certificate name check",
+      "case": "wrong hostname refused",
+      "expected": "handshake refused (hostname)",
+      "observed": "refused: certificate verification failed: Hostname mismatch, certificate is not valid for 'wrong.invalid'.",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "certificate revocation (CRL) check",
+      "case": "revoked certificate refused",
+      "expected": "handshake refused (revoked)",
+      "observed": "refused: certificate verification failed: certificate revoked",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "certificate validity period",
+      "case": "expired certificate refused",
+      "expected": "handshake refused (expired)",
+      "observed": "refused: certificate verification failed: certificate has expired",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "trust anchor check",
+      "case": "untrusted issuer refused",
+      "expected": "handshake refused (unable to get local issuer)",
+      "observed": "refused: certificate verification failed: unable to get local issuer certificate",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "forbidden downgrade to TLS 1.2 (no hybrid group exists there)",
+      "case": "TLS 1.2-only client refused on a hybrid-only link",
+      "expected": "handshake refused (protocol version)",
+      "observed": "refused: [SSL: TLSV1_ALERT_PROTOCOL_VERSION] tlsv1 alert protocol version (_ssl.c:1035)",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "workload authentication on a hybrid-only internal link",
+      "case": "internal mTLS: workload certificate accepted",
+      "expected": "handshake succeeds with X25519MLKEM768, client authenticated as worker.foldmark.internal",
+      "observed": "TLSv1.3 X25519MLKEM768",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "unauthenticated workload refused",
+      "case": "internal mTLS: missing workload certificate refused",
+      "expected": "handshake refused (certificate required)",
+      "observed": "refused: [SSL: TLSV13_ALERT_CERTIFICATE_REQUIRED] tlsv13 alert certificate required (_ssl.c:2663)",
+      "passed": true
+    },
+    {
+      "area": "transport",
+      "control": "revoked workload credential (CRL) refused by the server",
+      "case": "internal mTLS: revoked workload certificate refused",
+      "expected": "handshake refused (revoked)",
+      "observed": "refused: [SSL: SSLV3_ALERT_CERTIFICATE_REVOKED] ssl/tls alert certificate revoked (_ssl.c:2663)",
+      "passed": true
+    },
+    {
+      "area": "identity",
+      "control": "one-time code hygiene",
+      "case": "the same sign-in code used twice",
+      "expected": "second use refused (401)",
+      "observed": "first 200; second 401 INVALID_OR_EXPIRED_CODE",
+      "passed": true
+    },
+    {
+      "area": "identity",
+      "control": "revoked credentials",
+      "case": "a signed-out session token",
+      "expected": "refused (401); other sessions unaffected",
+      "observed": "revoked 401 UNAUTHENTICATED; other session 200",
+      "passed": true
+    },
+    {
+      "area": "identity",
+      "control": "session lifetime",
+      "case": "a session past its expiry time",
+      "expected": "refused (401)",
+      "observed": "401 UNAUTHENTICATED",
+      "passed": true
+    },
+    {
+      "area": "identity",
+      "control": "secret storage",
+      "case": "session token at rest",
+      "expected": "only a SHA-256 digest is stored",
+      "observed": "raw token in database files: False; SHA-256 digest rows: 1",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "tenant isolation",
+      "case": "read another user's receipt",
+      "expected": "indistinguishable from missing (404)",
+      "observed": "404 NOT_FOUND",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "tenant isolation",
+      "case": "read another user's decision",
+      "expected": "indistinguishable from missing (404)",
+      "observed": "404 NOT_FOUND",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "tenant isolation",
+      "case": "approve another user's proposal",
+      "expected": "indistinguishable from missing (404)",
+      "observed": "404 NOT_FOUND",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "tenant isolation",
+      "case": "consent with another user's draft",
+      "expected": "indistinguishable from missing (404)",
+      "observed": "404 NOT_FOUND",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "tenant isolation",
+      "case": "owner reads the same receipt",
+      "expected": "200, integrity VERIFIED",
+      "observed": "200 VERIFIED",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "stale authorization",
+      "case": "approval bound to a different order-sheet digest",
+      "expected": "refused (409 SHEET_MISMATCH); proposal still awaiting approval",
+      "observed": "409 SHEET_MISMATCH",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "stale authorization",
+      "case": "consent to a draft made before the rule changed",
+      "expected": "refused (409 DRAFT_OUTDATED)",
+      "observed": "409 DRAFT_OUTDATED",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "stale authorization",
+      "case": "start a Practice run planned before the clock moved",
+      "expected": "refused (409 RUN_OUTDATED)",
+      "observed": "run run-a6c029e1f0e7: 409 RUN_OUTDATED",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "stale authorization",
+      "case": "approve a proposal after it expired",
+      "expected": "refused (409 PROPOSAL_NOT_ACTIONABLE, EXPIRED)",
+      "observed": "409 PROPOSAL_NOT_ACTIONABLE: proposal is EXPIRED",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "stale authorization (order routing)",
+      "case": "approval bound to digest",
+      "expected": "drill scenario passes",
+      "observed": "changing quantity changed the digest; the old approval matched nothing and could be revoked",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "stale authorization (order routing)",
+      "case": "snapshot change requires new proposal",
+      "expected": "drill scenario passes",
+      "observed": "the account changed after the proposal: vetoed SNAPSHOT_CHANGED",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "tenant isolation (order routing)",
+      "case": "mode and tenant isolation",
+      "expected": "drill scenario passes",
+      "observed": "a Practice book refuses live sheets and live mode; another tenant cannot see or cancel",
+      "passed": true
+    },
+    {
+      "area": "authorization",
+      "control": "live trading off by default",
+      "case": "live off by default",
+      "expected": "drill scenario passes",
+      "observed": "with no deployment capability (the default) a fully approved live order is vetoed",
+      "passed": true
+    },
+    {
+      "area": "receipts",
+      "control": "altered receipt",
+      "case": "stored receipt changed in place",
+      "expected": "UPDATE refused; a file-level edit reads back as MISMATCH",
+      "observed": "UPDATE refused by trigger: True; after a direct file edit the read-back says MISMATCH",
+      "passed": true
+    },
+    {
+      "area": "receipts",
+      "control": "receipt signature (ML-DSA-65)",
+      "case": "original receipt",
+      "expected": "verifies",
+      "observed": "verified; signature 3309 bytes",
+      "passed": true
+    },
+    {
+      "area": "receipts",
+      "control": "altered receipt",
+      "case": "one field changed after signing",
+      "expected": "signature check fails",
+      "observed": "refused",
+      "passed": true
+    },
+    {
+      "area": "receipts",
+      "control": "audit checkpoint (ML-DSA-65)",
+      "case": "newest ledger event deleted",
+      "expected": "signed checkpoint detects the truncation",
+      "observed": "checkpoint at seq 12 verified; after deleting the newest event: ledger is missing event 12 covered by checkpoint 0 (truncated or rewritten)",
+      "passed": true
+    },
+    {
+      "area": "keys",
+      "control": "signing key rotation",
+      "case": "receipt signed by the rotated key",
+      "expected": "verifies through the lineage from the pinned root",
+      "observed": "lineage verified; receipt verified",
+      "passed": true
+    },
+    {
+      "area": "keys",
+      "control": "signing key rotation",
+      "case": "rotation record not signed by the current key",
+      "expected": "lineage refused",
+      "observed": "refused",
+      "passed": true
+    },
+    {
+      "area": "keys",
+      "control": "signing key rotation",
+      "case": "verifier pinned to a different root key",
+      "expected": "lineage refused",
+      "observed": "refused",
+      "passed": true
+    },
+    {
+      "area": "keys",
+      "control": "envelope encryption (AES-256-GCM)",
+      "case": "open with the record's own context",
+      "expected": "plaintext returned",
+      "observed": "opened",
+      "passed": true
+    },
+    {
+      "area": "keys",
+      "control": "tenant/environment boundary",
+      "case": "open tenant A's record as tenant B",
+      "expected": "refused",
+      "observed": "refused",
+      "passed": true
+    },
+    {
+      "area": "keys",
+      "control": "tenant/environment boundary",
+      "case": "stored context rewritten to tenant B",
+      "expected": "refused (tag check)",
+      "observed": "refused",
+      "passed": true
+    },
+    {
+      "area": "keys",
+      "control": "envelope encryption (AES-256-GCM)",
+      "case": "one ciphertext bit flipped",
+      "expected": "refused",
+      "observed": "refused",
+      "passed": true
+    },
+    {
+      "area": "keys",
+      "control": "key-encryption-key rotation",
+      "case": "re-wrapped under the new key",
+      "expected": "opens with the new key, not the old; ciphertext unchanged",
+      "observed": "new key opens; old key refused",
+      "passed": true
+    },
+    {
+      "area": "keys",
+      "control": "envelope encryption (AES-256-GCM)",
+      "case": "1,000 seals",
+      "expected": "1,000 distinct data keys and nonces",
+      "observed": "1000 distinct nonces",
+      "passed": true
+    },
+    {
+      "area": "recovery",
+      "control": "backup and restore",
+      "case": "signed backup written",
+      "expected": "3 databases copied online; manifest signed with ML-DSA-65",
+      "observed": "3 files; ledger head seq 18; signature 3309 bytes",
+      "passed": true
+    },
+    {
+      "area": "recovery",
+      "control": "backup and restore",
+      "case": "restore reproduces the account",
+      "expected": "same cash, holdings and receipts; start-up check passes",
+      "observed": "ledger hash chain verified, accounts reconciled, forecast hashes verified; total 1999.70 CAD; receipt VERIFIED",
+      "passed": true
+    },
+    {
+      "area": "recovery",
+      "control": "backup and restore",
+      "case": "restore refuses a non-empty target",
+      "expected": "refused",
+      "observed": "refused: restore target /tmp/foldmark-security-f42od9eg/restore/restored is not empty; restore into a new directory",
+      "passed": true
+    },
+    {
+      "area": "recovery",
+      "control": "backup and restore",
+      "case": "altered backup file refused",
+      "expected": "refused: file hash differs",
+      "observed": "refused: ledger.sqlite does not match the manifest",
+      "passed": true
+    },
+    {
+      "area": "recovery",
+      "control": "backup and restore",
+      "case": "manifest edited to match is refused",
+      "expected": "refused: signature",
+      "observed": "refused: manifest signature does not verify",
+      "passed": true
+    },
+    {
+      "area": "recovery",
+      "control": "backup and restore",
+      "case": "manifest re-signed by an unknown key is refused",
+      "expected": "refused: key not in the pinned lineage",
+      "observed": "refused: manifest signing key refused: unknown signing key mldsa65:f44ed3da86035f3e",
+      "passed": true
+    },
+    {
+      "area": "recovery",
+      "control": "backup and restore",
+      "case": "restore of an altered ledger is refused at start-up",
+      "expected": "refused: hash chain broken; copy removed",
+      "observed": "refused: restored copy failed the start-up integrity check: integrity check failed: hash chain broken at event 8d0717a9-0772-49bf-8a07-04b4831d3c9e",
+      "passed": true
+    },
+    {
+      "area": "incident",
+      "control": "incident shutdown",
+      "case": "operator opens an incident",
+      "expected": "every session revoked, autoplay stopped, commands and sign-in refused (503)",
+      "observed": "sessions revoked 4; portfolio 503 INCIDENT_SHUTDOWN; sign-in 503 INCIDENT_SHUTDOWN",
+      "passed": true
+    },
+    {
+      "area": "incident",
+      "control": "incident shutdown",
+      "case": "background engine during an incident",
+      "expected": "does no work",
+      "observed": "{\"incident\": true}",
+      "passed": true
+    },
+    {
+      "area": "incident",
+      "control": "incident shutdown",
+      "case": "service restarted during the incident",
+      "expected": "still shut down",
+      "observed": "health status incident; incident {'open': True, 'since': '2026-12-07T16:38:53.750837+00:00'}",
+      "passed": true
+    },
+    {
+      "area": "incident",
+      "control": "incident shutdown",
+      "case": "clear without a reason",
+      "expected": "refused",
+      "observed": "refused",
+      "passed": true
+    },
+    {
+      "area": "incident",
+      "control": "incident shutdown",
+      "case": "after an explicit, recorded clear",
+      "expected": "old sessions stay revoked (401); a fresh sign-in works; both events logged",
+      "observed": "old session 401 UNAUTHENTICATED; new session 200; log OPEN, CLEAR",
+      "passed": true
+    },
+    {
+      "area": "incident",
+      "control": "kill switch at the submit boundary",
+      "case": "kill switch blocks all",
+      "expected": "drill scenario passes",
+      "observed": "global kill switch vetoed the queued order at dispatch",
+      "passed": true
+    }
+  ],
+  "passed": 56,
+  "total": 56
+}

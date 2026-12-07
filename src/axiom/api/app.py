@@ -125,13 +125,15 @@ def create_app(settings: Settings | None = None, llm: LLMBoundary | None = None)
         if not authorization or not authorization.startswith("Bearer "):
             raise AuthError("UNAUTHENTICATED", "sign in first", 401)
         token = authorization.removeprefix("Bearer ").strip()
+        run(svc.refuse_during_incident)  # a clear state, not "sign in again", while shut down
         return str(run(lambda: svc.store.session_user(token)))
 
     User = Annotated[str, Depends(user)]
 
     @app.get("/v1/health")
     def health() -> dict[str, Any]:
-        return {"status": "halted" if svc.halted else "ok", "api_version": API_VERSION,
+        status = "halted" if svc.halted else "incident" if run(svc.store.incident) else "ok"
+        return {"status": status, "api_version": API_VERSION,
                 "environment": settings.environment, "mode": "PRACTICE", "evidence": "SYNTHETIC",
                 "live_trading": False, "engine": run(svc.engine_health),
                 "web_client": settings.web_dir is not None, "public_demo": settings.public_demo}
