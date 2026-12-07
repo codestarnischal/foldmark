@@ -1,0 +1,77 @@
+# Build the image, push it to the staging registry and sign it by digest with the KMS key.
+# Manual, from main only (the release role trusts refs/heads/main and nothing else). Needs the
+# repository variables from docs/CLOUD.md step C2. Deploying is a separate, reviewed workflow.
+name: release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC token for the release role; no AWS keys are stored in GitHub
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      AWS_REGION: ca-central-1
+      ROLE: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+      REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      SIGNING_KEY: ${{ vars.IMAGE_SIGNING_KEY_ARN }}
+    steps:
+      - name: Check the repository variables
+        run: |
+          for name in ROLE REPOSITORY SIGNING_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set: see docs/CLOUD.md step C2"
+              exit 1
+            fi
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          aws-region: ca-central-1
+          role-session-name: foldmark-release-${{ github.run_id }}
+          mask-aws-account-id: true
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          provenance: mode=max
+          sbom: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.6
+      - name: Sign by digest (private key stays in KMS; nothing goes to the public log)
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes --tlog-upload=false --key "awskms:///$SIGNING_KEY" \
+            -a "git_sha=$GITHUB_SHA" "$IMAGE"
+          cosign verify --key "awskms:///$SIGNING_KEY" --insecure-ignore-tlog=true "$IMAGE" >/dev/null
+      - name: Record the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### Signed release"
+            echo ""
+            echo "image_digest: \`$DIGEST\` (commit \`$GITHUB_SHA\`)"
+            echo ""
+            echo "Deploy it with the deploy workflow; docs/RUNBOOK_CUTOVER.md covers promotion."
+          } >>"$GITHUB_STEP_SUMMARY"

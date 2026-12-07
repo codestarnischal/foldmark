@@ -46,6 +46,15 @@ MANAGED_POLICY_ALLOWED = {
     "arn:aws:iam::aws:policy/ReadOnlyAccess": "aws_iam_role.plan",
 }
 WILDCARD_RESOURCE_ACTIONS = {"ecr:GetAuthorizationToken"}
+READ_ONLY_ACCESS = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+# ReadOnlyAccess reads data as well as configuration (objects, log events, secret values, WAF
+# request samples with their headers); a role holding it must be denied these.
+READ_ONLY_DENIES = {
+    "s3:GetObject",
+    "logs:GetLogEvents",
+    "secretsmanager:GetSecretValue",
+    "wafv2:GetSampledRequests",
+}
 PLACEHOLDER_SECRETS = {"dry-run-placeholder"}  # infra/terraform/dryrun only
 SECRET_PATTERNS = (
     (re.compile(r"AKIA[0-9A-Z]{16}"), "an AWS access key id"),
@@ -103,9 +112,9 @@ RULES: dict[str, str] = {
     "ECS-2": "containers are unprivileged, drop capabilities and take secrets from a store",
     "ECS-3": "images are deployed by digest from an immutable repository",
     "IAM-1": "no wildcard or Not* grants; wildcard resources only where AWS requires them",
-    "IAM-2": "managed policies are attached only where docs/CLOUD.md says why",
+    "IAM-2": "managed policies only where docs/CLOUD.md says why; read-only reads no data",
     "IAM-3": "GitHub federation checks the audience and the repository",
-    "LOG-1": "every log group has a retention period and a KMS key",
+    "LOG-1": "log groups keep a retention and a KMS key; no cookies or WAF request samples",
     "OPS-1": "a spend budget, a validated multi-Region trail and an encrypted alert topic exist",
     "COST-1": "cost-setting variables are bounded; images expire; scheduled jobs cannot fan out",
     "ENV-1": "production runs the pilot build with a database, deletion protection and WAF",
@@ -655,10 +664,15 @@ class _Checks:
                 self.fail("CF-2", dist.where(), "every origin is a VPC origin")
             log = dist.child("logging_config")
             if log is not None and _lit(log, "include_cookies") is not False:
-                self.fail("CF-1", log.where(), "do not log cookies")
+                self.fail("LOG-1", log.where(), "do not log cookies")
         for _, acl in self.all("aws_wafv2_web_acl"):
             if _lit(acl, "scope") == "CLOUDFRONT" and acl.attrs.get("provider") != "aws.us_east_1":
                 self.fail("CF-3", acl.where(), f"{acl.address}: CLOUDFRONT ACLs live in us-east-1")
+            for vis in (b for b in acl.walk() if b.type == "visibility_config"):
+                if _lit(vis, "sampled_requests_enabled") is not False:
+                    self.fail(
+                        "LOG-1", vis.where(), "WAF request samples keep headers: sample nothing"
+                    )
 
     def viewer_certificate_region(self, edge: Module, expr: str) -> None:
         """Follow the distribution's certificate argument to the resources that make it."""
@@ -737,6 +751,24 @@ class _Checks:
                 role = re.sub(r"\.name$", "", att.attrs.get("role", ""))
                 if MANAGED_POLICY_ALLOWED.get(str(arn)) != role:
                     self.fail("IAM-2", att.where("policy_arn"), f"{arn} on {role}: not allowed")
+                elif arn == READ_ONLY_ACCESS:
+                    missing = READ_ONLY_DENIES - self.denied_actions(m, role.split(".")[-1])
+                    if missing:
+                        self.fail("IAM-2", att.where(), f"{role}: deny {sorted(missing)} as well")
+
+    def denied_actions(self, m: Module, role_name: str) -> set[str]:
+        """Actions denied to a role by its inline policies in this module."""
+        docs = {b.labels[1]: b for b in m.data("aws_iam_policy_document")}
+        denied: set[str] = set()
+        for pol in m.resources("aws_iam_role_policy"):
+            if not _resource_ref(pol.attrs.get("role", ""), "aws_iam_role", role_name):
+                continue
+            dm = re.search(r"data\.aws_iam_policy_document\.([\w-]+)", pol.attrs.get("policy", ""))
+            doc = docs.get(dm.group(1)) if dm else None
+            for st in doc.children("statement") if doc else []:
+                if _lit(st, "effect") == "Deny":
+                    denied |= {str(a) for a in _items(st.attrs.get("actions", "[]"))}
+        return denied
 
     def statement(self, name: str, st: Block, key_policy: bool) -> None:
         for attr in ("not_actions", "not_resources"):

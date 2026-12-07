@@ -4,7 +4,8 @@
 #   2. terraform fmt -check  - Terraform only
 #   3. offline dry plans     - Terraform plus registry.terraform.io (no AWS account)
 #   4. checkov               - pinned checkov from PyPI
-# The deploy workflow runs the same list; docs/CLOUD.md records which ran where.
+# The CI workflow (infrastructure job) runs this on every pull request; docs/CLOUD.md records
+# which steps ran where.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"

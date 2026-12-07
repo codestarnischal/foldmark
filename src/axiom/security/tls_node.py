@@ -143,25 +143,49 @@ def serve(
             seen: list[dict[str, Any]] = []
             _watch(ctx, "write", seen)
             raw.settimeout(timeout)
+            # The handshake is run explicitly: when it fails, the ssl module would otherwise close
+            # the socket itself, before the refusal reaches the client (see _close_after_alert).
+            tls = ctx.wrap_socket(raw, server_side=True, do_handshake_on_connect=False)
             try:
-                with ctx.wrap_socket(raw, server_side=True) as tls:
-                    tls.recv(4096)
-                    tls.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nloopback\n")
-                    client_cn = _common_name(tls.getpeercert())
-                    _emit(
-                        {
-                            "event": "handshake",
-                            "ok": True,
-                            "version": tls.version(),
-                            "cipher": (tls.cipher() or ("",))[0],
-                            "client_subject": client_cn,
-                            **_final_group(seen),
-                        }
-                    )
+                tls.do_handshake()
+                tls.recv(4096)
+                tls.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nloopback\n")
+                client_cn = _common_name(tls.getpeercert())
+                _emit(
+                    {
+                        "event": "handshake",
+                        "ok": True,
+                        "version": tls.version(),
+                        "cipher": (tls.cipher() or ("",))[0],
+                        "client_subject": client_cn,
+                        **_final_group(seen),
+                    }
+                )
+                tls.close()
             except (ssl.SSLError, OSError) as exc:
-                raw.close()
                 _emit({"event": "handshake", "ok": False, "error": str(exc), **_final_group(seen)})
+                _close_after_alert(tls)
     return 0
+
+
+def _close_after_alert(sock: socket.socket, seconds: float = 2.0) -> None:
+    """Close a refused connection without a TCP reset.
+
+    OpenSSL has already written its alert (for example certificate_revoked). A TLS 1.3 client
+    finishes its side of the handshake before the server has checked its certificate, and sends
+    its request at once. Closing a socket with that request unread makes the kernel send a reset,
+    and the client can then read "connection reset" instead of the alert. Half-close, drain what
+    the client sent until it closes, then close.
+    """
+    try:
+        sock.shutdown(socket.SHUT_WR)
+        sock.settimeout(seconds)
+        while sock.recv(4096):
+            pass
+    except OSError:
+        pass
+    finally:
+        sock.close()
 
 
 def connect(

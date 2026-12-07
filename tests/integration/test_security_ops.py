@@ -166,6 +166,28 @@ def test_workload_mtls_and_downgrade_scenarios():
 
 
 @needs_hybrid
+def test_refusals_reach_the_client_under_load(tmp_path):
+    """Regression: under CPU load the server's close used to reset the connection before the
+    client read the certificate_revoked alert (35 of 80 runs failed at 8 concurrent runs). The
+    server now half-closes and drains first, and the OpenSSL group configs are written atomically.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    names = (
+        "internal mTLS: revoked workload certificate refused",
+        "classical-only client refused by hybrid-only server",
+    )
+    scenarios = [s for s in pqtls.SCENARIOS if s.name in names] * 8
+    pki = pqtls.make_test_pki(tmp_path)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda sc: pqtls.run_scenario(sc, pki, tmp_path), scenarios))
+    failed = [(r.name, r.observed.get("error")) for r in results if not r.passed]
+    assert not failed, failed
+    revoked = [r for r in results if r.name == names[0]]
+    assert all("revoked" in str(r.observed["error"]).lower() for r in revoked)
+
+
+@needs_hybrid
 def test_security_acceptance_matrix_every_row_passes():
     rows = acceptance.run_matrix()
     failures = [(r.area, r.case, r.observed) for r in rows if not r.passed]

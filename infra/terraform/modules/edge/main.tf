@@ -99,6 +99,9 @@ resource "aws_wafv2_web_acl" "this" {
   name     = var.name
   scope    = "CLOUDFRONT"
 
+  # Metrics only. Sampled requests keep request headers, Authorization included, for anyone
+  # allowed wafv2:GetSampledRequests (ReadOnlyAccess is), so they stay off (LOG-1).
+
   default_action {
     allow {}
   }
@@ -118,7 +121,7 @@ resource "aws_wafv2_web_acl" "this" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "${var.name}-rate"
-      sampled_requests_enabled   = true
+      sampled_requests_enabled   = false
     }
   }
 
@@ -137,7 +140,7 @@ resource "aws_wafv2_web_acl" "this" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "${var.name}-common"
-      sampled_requests_enabled   = true
+      sampled_requests_enabled   = false
     }
   }
 
@@ -156,14 +159,14 @@ resource "aws_wafv2_web_acl" "this" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "${var.name}-bad-inputs"
-      sampled_requests_enabled   = true
+      sampled_requests_enabled   = false
     }
   }
 
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = var.name
-    sampled_requests_enabled   = true
+    sampled_requests_enabled   = false
   }
 }
 

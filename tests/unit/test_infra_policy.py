@@ -305,12 +305,31 @@ MUTATIONS: list[tuple[str, str, str | None, str]] = [
         "arn:aws:iam::aws:policy/PowerUserAccess",
     ),
     (
+        "IAM-2",
+        "modules/ci/main.tf",
+        "policy = data.aws_iam_policy_document.plan_no_data.json",
+        "policy = data.aws_iam_policy_document.state_read.json",
+    ),
+    (
         "IAM-3",
         "modules/ci/main.tf",
         'variable = "${local.issuer}:aud"',
         'variable = "${local.issuer}:azp"',
     ),
     ("LOG-1", "modules/service/main.tf", "  retention_in_days = var.log_retention_days\n", ""),
+    ("LOG-1", "modules/edge/main.tf", "include_cookies = false", "include_cookies = true"),
+    (
+        "LOG-1",
+        "modules/edge/main.tf",
+        "sampled_requests_enabled   = false",
+        "sampled_requests_enabled   = true",
+    ),
+    (
+        "IAM-2",
+        "modules/ci/main.tf",
+        '"wafv2:GetSampledRequests", # request samples',
+        "# request samples",
+    ),
     (
         "OPS-1",
         "modules/operations/main.tf",

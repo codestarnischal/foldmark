@@ -257,7 +257,12 @@ def make_test_pki(directory: Path) -> Pki:
 
 def _conf(directory: Path, groups: str) -> Path:
     path = directory / f"openssl-{groups.replace(':', '_')}.cnf"
-    path.write_text(_CONF.format(groups=groups, cipher=CIPHER))
+    fd, tmp = tempfile.mkstemp(dir=directory, suffix=".cnf.tmp")
+    with os.fdopen(fd, "w") as fh:
+        fh.write(_CONF.format(groups=groups, cipher=CIPHER))
+    # Atomic: a child that starts while another run rewrites this file never reads it half
+    # written, which would leave OpenSSL on its default groups (all of them).
+    os.replace(tmp, path)
     return path
 
 

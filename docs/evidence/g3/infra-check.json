@@ -1,0 +1,148 @@
+{
+  "errors": 0,
+  "findings": [],
+  "inventory": {
+    "bootstrap": {
+      "aws_kms_alias": 1,
+      "aws_kms_key": 1
+    },
+    "modules/bucket": {
+      "aws_s3_bucket": 1,
+      "aws_s3_bucket_lifecycle_configuration": 1,
+      "aws_s3_bucket_object_lock_configuration": 1,
+      "aws_s3_bucket_ownership_controls": 1,
+      "aws_s3_bucket_policy": 1,
+      "aws_s3_bucket_public_access_block": 1,
+      "aws_s3_bucket_server_side_encryption_configuration": 1,
+      "aws_s3_bucket_versioning": 1
+    },
+    "modules/certificates": {
+      "aws_acm_certificate": 2,
+      "aws_acm_certificate_validation": 2,
+      "aws_route53_record": 1
+    },
+    "modules/ci": {
+      "aws_iam_openid_connect_provider": 1,
+      "aws_iam_role": 3,
+      "aws_iam_role_policy": 3,
+      "aws_iam_role_policy_attachment": 2,
+      "aws_kms_alias": 1,
+      "aws_kms_key": 1
+    },
+    "modules/database": {
+      "aws_cloudwatch_log_group": 1,
+      "aws_db_instance": 1,
+      "aws_db_parameter_group": 1,
+      "aws_db_subnet_group": 1,
+      "aws_security_group": 1,
+      "aws_vpc_security_group_ingress_rule": 1
+    },
+    "modules/edge": {
+      "aws_cloudfront_distribution": 1,
+      "aws_cloudfront_response_headers_policy": 1,
+      "aws_cloudfront_vpc_origin": 1,
+      "aws_route53_record": 2,
+      "aws_wafv2_web_acl": 1
+    },
+    "modules/keys": {
+      "aws_kms_alias": 2,
+      "aws_kms_key": 2
+    },
+    "modules/network": {
+      "aws_cloudwatch_log_group": 1,
+      "aws_default_security_group": 1,
+      "aws_eip": 1,
+      "aws_flow_log": 1,
+      "aws_iam_role": 1,
+      "aws_iam_role_policy": 1,
+      "aws_internet_gateway": 1,
+      "aws_nat_gateway": 1,
+      "aws_route": 2,
+      "aws_route_table": 3,
+      "aws_route_table_association": 3,
+      "aws_subnet": 3,
+      "aws_vpc": 1,
+      "aws_vpc_endpoint": 1
+    },
+    "modules/operations": {
+      "aws_budgets_budget": 1,
+      "aws_cloudtrail": 1,
+      "aws_cloudwatch_log_metric_filter": 1,
+      "aws_cloudwatch_metric_alarm": 6,
+      "aws_sns_topic": 1,
+      "aws_sns_topic_policy": 1,
+      "aws_sns_topic_subscription": 1
+    },
+    "modules/service": {
+      "aws_cloudwatch_log_group": 1,
+      "aws_ecr_lifecycle_policy": 1,
+      "aws_ecr_repository": 1,
+      "aws_ecs_cluster": 1,
+      "aws_ecs_cluster_capacity_providers": 1,
+      "aws_ecs_service": 2,
+      "aws_ecs_task_definition": 3,
+      "aws_iam_role": 5,
+      "aws_iam_role_policy": 6,
+      "aws_lb": 1,
+      "aws_lb_listener": 1,
+      "aws_lb_target_group": 1,
+      "aws_scheduler_schedule": 1,
+      "aws_security_group": 4,
+      "aws_vpc_security_group_egress_rule": 3,
+      "aws_vpc_security_group_ingress_rule": 2
+    }
+  },
+  "modules": [
+    "bootstrap",
+    "modules/bucket",
+    "modules/certificates",
+    "modules/ci",
+    "modules/database",
+    "modules/edge",
+    "modules/keys",
+    "modules/network",
+    "modules/operations",
+    "modules/service",
+    "stack"
+  ],
+  "ok": true,
+  "plan": null,
+  "root": "infra/terraform",
+  "rules": {
+    "ALB-1": "the load balancer is internal, drops invalid headers and writes access logs",
+    "ALB-2": "HTTPS with a post-quantum hybrid policy at the listener, HTTPS to the tasks",
+    "CF-1": "viewers are HTTPS only with a TLS 1.2+ policy on a custom certificate",
+    "CF-2": "/v1/* is never cached at the edge; origins are private (VPC origin)",
+    "CF-3": "the viewer certificate and a CLOUDFRONT web ACL are created in us-east-1",
+    "COST-1": "cost-setting variables are bounded; images expire; scheduled jobs cannot fan out",
+    "ECS-1": "services have no shell access, no public addresses and roll back failed deploys",
+    "ECS-2": "containers are unprivileged, drop capabilities and take secrets from a store",
+    "ECS-3": "images are deployed by digest from an immutable repository",
+    "ENV-1": "production runs the pilot build with a database, deletion protection and WAF",
+    "IAM-1": "no wildcard or Not* grants; wildcard resources only where AWS requires them",
+    "IAM-2": "managed policies only where docs/CLOUD.md says why; read-only reads no data",
+    "IAM-3": "GitHub federation checks the audience and the repository",
+    "KMS-1": "symmetric keys rotate; asymmetric keys sign only; all keep a deletion window",
+    "KMS-2": "an ML-DSA-65 signing key exists for receipts, checkpoints and manifests",
+    "LOG-1": "log groups keep a retention and a KMS key; no cookies or WAF request samples",
+    "NET-1": "no inbound rule is open to the internet; outbound to the internet is HTTPS only",
+    "NET-2": "no public addresses, an empty default security group, a data tier with no route out",
+    "OPS-1": "a spend budget, a validated multi-Region trail and an encrypted alert topic exist",
+    "PLAN-1": "a plan (when given) keeps the database private and the load balancer internal",
+    "RDS-1": "the database is private, encrypted, IAM-authenticated, backed up, managed password",
+    "RDS-2": "the database requires TLS 1.3 and never logs statement text",
+    "REF-1": "every var., local., data., module. and resource reference resolves in its module",
+    "REF-2": "module calls pass only declared variables and every required one; sources exist",
+    "REF-3": "count.index and each.* appear only in blocks that set count or for_each",
+    "REF-4": "variable files set only declared variables and every required one",
+    "REF-5": "declared variables are used (warning)",
+    "REF-6": "provider aliases are declared where used and passed by every module call",
+    "REF-7": "no two blocks or locals share an address",
+    "S3-1": "every bucket is private, versioned, encrypted, owner-enforced and TLS-only",
+    "S3-2": "Object Lock is off by default and needs a recorded approval",
+    "SEC-1": "no access keys, private keys or literal passwords in the configuration",
+    "TF-1": "Terraform and the AWS provider versions are pinned",
+    "TF-2": "the stack is held to ca-central-1"
+  },
+  "warnings": 0
+}

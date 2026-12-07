@@ -1,0 +1,806 @@
+{
+  "retrieved": "2026-12-07T21:07:17Z",
+  "source": "https://pricing.us-east-1.amazonaws.com (AWS Price List bulk API, public offer files)",
+  "currency": "USD",
+  "note": "On-demand list prices. AWS: prices are subject to the terms on aws.amazon.com.",
+  "offers": {
+    "AWSCloudTrail/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSCloudTrail/20261125150111/ca-central-1/index.json",
+      "version": "20261125150111",
+      "publicationDate": "2026-11-25T15:01:11Z"
+    },
+    "AWSELB/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSELB/20261125185832/ca-central-1/index.json",
+      "version": "20261125185832",
+      "publicationDate": "2026-11-25T18:58:32Z"
+    },
+    "AWSSecretsManager/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSSecretsManager/20261125150145/ca-central-1/index.json",
+      "version": "20261125150145",
+      "publicationDate": "2026-11-25T15:01:45Z"
+    },
+    "AmazonCloudFront/aws-other": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudFront/20261019150500/aws-other/index.json",
+      "version": "20261019150500",
+      "publicationDate": "2026-10-19T15:05:00Z"
+    },
+    "AmazonCloudWatch/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/20261125150240/ca-central-1/index.json",
+      "version": "20261125150240",
+      "publicationDate": "2026-11-25T15:02:40Z"
+    },
+    "AmazonEC2/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261207194234/ca-central-1/index.json",
+      "version": "20261207194234",
+      "publicationDate": "2026-12-07T19:42:34Z"
+    },
+    "AmazonECR/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECR/20261203144204/ca-central-1/index.json",
+      "version": "20261203144204",
+      "publicationDate": "2026-12-03T14:42:04Z"
+    },
+    "AmazonECS/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECS/20261125150250/ca-central-1/index.json",
+      "version": "20261125150250",
+      "publicationDate": "2026-11-25T15:02:50Z"
+    },
+    "AmazonRDS/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261202142257/ca-central-1/index.json",
+      "version": "20261202142257",
+      "publicationDate": "2026-12-02T14:22:57Z"
+    },
+    "AmazonRoute53/aws-other": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRoute53/20261204183658/aws-other/index.json",
+      "version": "20261204183658",
+      "publicationDate": "2026-12-04T18:36:58Z"
+    },
+    "AmazonS3/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/20261129213300/ca-central-1/index.json",
+      "version": "20261129213300",
+      "publicationDate": "2026-11-29T21:33:00Z"
+    },
+    "AmazonVPC/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/20261204192521/ca-central-1/index.json",
+      "version": "20261204192521",
+      "publicationDate": "2026-12-04T19:25:21Z"
+    },
+    "awskms/ca-central-1": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/awskms/20261125150214/ca-central-1/index.json",
+      "version": "20261125150214",
+      "publicationDate": "2026-11-25T15:02:14Z"
+    },
+    "awswaf/aws-other": {
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/awswaf/20261203020826/aws-other/index.json",
+      "version": "20261203020826",
+      "publicationDate": "2026-12-03T02:08:26Z"
+    }
+  },
+  "prices": {
+    "alarm_month": {
+      "offer": "AmazonCloudWatch",
+      "region": "ca-central-1",
+      "sku": "XR2MH4YW2VKGCB7S",
+      "usagetype": "CAN1-CW:AlarmMonitorUsage",
+      "unit": "Alarms",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.1000000000",
+          "description": "$0.10 per alarm metric month (standard resolution) - Canada (Central)"
+        }
+      ]
+    },
+    "alb_hour": {
+      "offer": "AWSELB",
+      "region": "ca-central-1",
+      "sku": "QMDFDZRE84T95832",
+      "usagetype": "CAN1-LoadBalancerUsage",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0247500000",
+          "description": "$0.02475 per Application LoadBalancer-hour (or partial hour)"
+        }
+      ]
+    },
+    "alb_lcu_hour": {
+      "offer": "AWSELB",
+      "region": "ca-central-1",
+      "sku": "4CB824Z6CRKPUBG4",
+      "usagetype": "CAN1-LCUUsage",
+      "unit": "LCU-Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0088000000",
+          "description": "$0.0088 per used Application load balancer capacity unit-hour (or partial hour)"
+        }
+      ]
+    },
+    "cloudfront_gb_canada": {
+      "offer": "AmazonCloudFront",
+      "region": "aws-other",
+      "sku": "YNZW9TGPQWEQM4JS",
+      "usagetype": "CA-DataTransfer-Out-Bytes",
+      "unit": "GB",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "10240",
+          "usd": "0.0850000000",
+          "description": "$0.085 per GB - first 10 TB / month data transfer out (Canada)"
+        },
+        {
+          "from": "10240",
+          "to": "51200",
+          "usd": "0.0800000000",
+          "description": "$0.080 per GB - next 40 TB / month data transfer out (Canada)"
+        },
+        {
+          "from": "51200",
+          "to": "153600",
+          "usd": "0.0600000000",
+          "description": "$0.060 per GB - next 100 TB / month data transfer out (Canada)"
+        },
+        {
+          "from": "153600",
+          "to": "512000",
+          "usd": "0.0400000000",
+          "description": "$0.040 per GB - next 350 TB / month data transfer out (Canada)"
+        },
+        {
+          "from": "512000",
+          "to": "1048576",
+          "usd": "0.0300000000",
+          "description": "$0.030 per GB - next 524 TB / month data transfer out (Canada)"
+        },
+        {
+          "from": "1048576",
+          "to": "5242880",
+          "usd": "0.0250000000",
+          "description": "$0.025 per GB - next 4 PB / month data transfer out (Canada)"
+        },
+        {
+          "from": "5242880",
+          "to": "Inf",
+          "usd": "0.0200000000",
+          "description": "$0.020 per GB - data transfer out / month over 5 PB (Canada)"
+        }
+      ]
+    },
+    "cloudfront_gb_us": {
+      "offer": "AmazonCloudFront",
+      "region": "aws-other",
+      "sku": "GV2WFGX37Q9PDSHF",
+      "usagetype": "US-DataTransfer-Out-Bytes",
+      "unit": "GB",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "10240",
+          "usd": "0.0850000000",
+          "description": "$0.085 per GB - first 10 TB / month data transfer out"
+        },
+        {
+          "from": "10240",
+          "to": "51200",
+          "usd": "0.0800000000",
+          "description": "$0.080 per GB - next 40 TB / month data transfer out"
+        },
+        {
+          "from": "51200",
+          "to": "153600",
+          "usd": "0.0600000000",
+          "description": "$0.060 per GB - next 100 TB / month data transfer out"
+        },
+        {
+          "from": "153600",
+          "to": "512000",
+          "usd": "0.0400000000",
+          "description": "$0.040 per GB - next 350 TB / month data transfer out"
+        },
+        {
+          "from": "512000",
+          "to": "1048576",
+          "usd": "0.0300000000",
+          "description": "$0.030 per GB - next 524 TB / month data transfer out"
+        },
+        {
+          "from": "1048576",
+          "to": "5242880",
+          "usd": "0.0250000000",
+          "description": "$0.025 per GB - next 4 PB / month data transfer out"
+        },
+        {
+          "from": "5242880",
+          "to": "Inf",
+          "usd": "0.0200000000",
+          "description": "$0.020 per GB - data transfer out / month over 5 PB"
+        }
+      ]
+    },
+    "cloudfront_request_canada": {
+      "offer": "AmazonCloudFront",
+      "region": "aws-other",
+      "sku": "ZG984ETY8SNCPH2B",
+      "usagetype": "CA-Requests-Tier2-HTTPS",
+      "unit": "Requests",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0000010000",
+          "description": "$0.0100 per 10,000 HTTPS Requests (Canada)"
+        }
+      ]
+    },
+    "cloudfront_request_us": {
+      "offer": "AmazonCloudFront",
+      "region": "aws-other",
+      "sku": "NPFD6SEH9MXS8M4J",
+      "usagetype": "US-Requests-Tier2-HTTPS",
+      "unit": "Requests",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0000010000",
+          "description": "$0.0100 per 10,000 HTTPS Requests"
+        }
+      ]
+    },
+    "cloudtrail_data_event": {
+      "offer": "AWSCloudTrail",
+      "region": "ca-central-1",
+      "sku": "BDA4KK4FBJMEZMQT",
+      "usagetype": "CAN1-DataEventsRecorded",
+      "unit": "Events",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0000010000",
+          "description": "0.000001 per data event recorded in Canada (Central) region"
+        }
+      ]
+    },
+    "ecr_gb_month": {
+      "offer": "AmazonECR",
+      "region": "ca-central-1",
+      "sku": "VSZPCWUB2F3ZNWHT",
+      "usagetype": "CAN1-TimedStorage-ByteHrs",
+      "unit": "GB-Mo",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.1000000000",
+          "description": "$0.10 per GB-month of data storage"
+        }
+      ]
+    },
+    "fargate_gb_hour": {
+      "offer": "AmazonECS",
+      "region": "ca-central-1",
+      "sku": "6VAMAU37C7C88BUA",
+      "usagetype": "CAN1-Fargate-GB-Hours",
+      "unit": "hours",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0048650000",
+          "description": "AWS Fargate - Memory  - Central (Canada)"
+        }
+      ]
+    },
+    "fargate_vcpu_hour": {
+      "offer": "AmazonECS",
+      "region": "ca-central-1",
+      "sku": "AMFFWAW2YZ4NE23V",
+      "usagetype": "CAN1-Fargate-vCPU-Hours:perCPU",
+      "unit": "hours",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0445600000",
+          "description": "AWS Fargate - vCPU  - Central (Canada)"
+        }
+      ]
+    },
+    "kms_asymmetric_request": {
+      "offer": "awskms",
+      "region": "ca-central-1",
+      "sku": "QPNB8ZDV5XDJC95A",
+      "usagetype": "ca-central-1-KMS-Requests-Asymmetric",
+      "unit": "Requests",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0000150000",
+          "description": "$0.15 per 10000 KMS Asymmetric Requests excluding RSA 2048 in Canada (Central)"
+        }
+      ]
+    },
+    "kms_key_month": {
+      "offer": "awskms",
+      "region": "ca-central-1",
+      "sku": "4ZXH7PCQQMMPNVS7",
+      "usagetype": "ca-central-1-KMS-Keys",
+      "unit": "Keys",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "1.0000000000",
+          "description": "$1 per customer managed KMS key version in Canada (Central)"
+        }
+      ]
+    },
+    "kms_request": {
+      "offer": "awskms",
+      "region": "ca-central-1",
+      "sku": "5Y7QS22JD2KZBNBG",
+      "usagetype": "ca-central-1-KMS-Requests",
+      "unit": "Requests",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0000030000",
+          "description": "$0.03 per 10000 KMS requests in Canada (Central)"
+        }
+      ]
+    },
+    "logs_ingest_gb": {
+      "offer": "AmazonCloudWatch",
+      "region": "ca-central-1",
+      "sku": "TDKFZS2JHWZ5G8X2",
+      "usagetype": "CAN1-DataProcessing-Bytes",
+      "unit": "GB",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.5500000000",
+          "description": "$0.55 per GB custom log data ingested in Standard log class - Canada (Central)"
+        }
+      ]
+    },
+    "logs_storage_gb_month": {
+      "offer": "AmazonCloudWatch",
+      "region": "ca-central-1",
+      "sku": "M8GRD2GQYW8PTTSF",
+      "usagetype": "CAN1-TimedStorage-ByteHrs",
+      "unit": "GB-Mo",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0330000000",
+          "description": "$0.033 per GB-mo of log storage - Canada (Central)"
+        }
+      ]
+    },
+    "metric_month": {
+      "offer": "AmazonCloudWatch",
+      "region": "ca-central-1",
+      "sku": "7P2NFGK75QN2W5S9",
+      "usagetype": "CAN1-CW:MetricMonitorUsage",
+      "unit": "Metrics",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "10000",
+          "usd": "0.3000000000",
+          "description": "$0.30 per metric-month for the first 10,000 metrics - Canada (Central)"
+        },
+        {
+          "from": "10000",
+          "to": "250000",
+          "usd": "0.1000000000",
+          "description": "$0.10 per metric-month for the next 240,000 metrics - Canada (Central)"
+        },
+        {
+          "from": "250000",
+          "to": "1000000",
+          "usd": "0.0500000000",
+          "description": "$0.05 per metric-month for the next 750,000 metrics - Canada (Central)"
+        },
+        {
+          "from": "1000000",
+          "to": "Inf",
+          "usd": "0.0200000000",
+          "description": "$0.02 per metric-month for over 1,000,000 metrics - Canada (Central)"
+        }
+      ]
+    },
+    "nat_gb": {
+      "offer": "AmazonEC2",
+      "region": "ca-central-1",
+      "sku": "E4JGN2UYVDEVWJNW",
+      "usagetype": "CAN1-NatGateway-Bytes",
+      "unit": "GB",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0500000000",
+          "description": "$0.05 per GB Data Processed by NAT Gateways"
+        }
+      ]
+    },
+    "nat_hour": {
+      "offer": "AmazonEC2",
+      "region": "ca-central-1",
+      "sku": "N8T4EWFNU7QDZYSA",
+      "usagetype": "CAN1-NatGateway-Hours",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0500000000",
+          "description": "$0.05 per NAT Gateway Hour"
+        }
+      ]
+    },
+    "public_ipv4_hour": {
+      "offer": "AmazonVPC",
+      "region": "ca-central-1",
+      "sku": "4Q2UVHZNUYYAPGTD",
+      "usagetype": "CAN1-PublicIPv4:InUseAddress",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0050000000",
+          "description": "$0.005 per In-use public IPv4 address per hour"
+        }
+      ]
+    },
+    "rds_backup_gb_month": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "5DSWSSKAAA2XQPQ7",
+      "usagetype": "CAN1-RDS:ChargedBackupUsage",
+      "unit": "GB-Mo",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.1050000000",
+          "description": "$0.105 per additional GB-month of backup storage exceeding free allocation running PostgreSQL"
+        }
+      ]
+    },
+    "rds_db_m7g_large_multi_az": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "GHFNM6TKCYS9RFKQ",
+      "usagetype": "CAN1-Multi-AZUsage:db.m7g.large",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.3712000000",
+          "description": "$ 0.3712 per RDS db.m7g.large Multi-AZ instance hour (or partial hour) running PostgreSQL"
+        }
+      ]
+    },
+    "rds_db_m7g_large_single_az": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "BWZ7DXPP74CT2EYZ",
+      "usagetype": "CAN1-InstanceUsage:db.m7g.large",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.1856000000",
+          "description": "$ 0.1856 per RDS db.m7g.large Single-AZ instance hour (or partial hour) running PostgreSQL"
+        }
+      ]
+    },
+    "rds_db_t4g_medium_multi_az": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "EGN2ZCQTRB2ST8TT",
+      "usagetype": "CAN1-Multi-AZUsage:db.t4g.medium",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.1410000000",
+          "description": "$ 0.141 per RDS db.t4g.medium Multi-AZ instance hour (or partial hour) running PostgreSQL"
+        }
+      ]
+    },
+    "rds_db_t4g_medium_single_az": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "F82E68KR63C2FP4B",
+      "usagetype": "CAN1-InstanceUsage:db.t4g.medium",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0700000000",
+          "description": "$ 0.07 per RDS db.t4g.medium Single-AZ instance hour (or partial hour) running PostgreSQL"
+        }
+      ]
+    },
+    "rds_db_t4g_micro_multi_az": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "2SQC2A3MHNEK69VA",
+      "usagetype": "CAN1-Multi-AZUsage:db.t4g.micro",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0350000000",
+          "description": "$ 0.035 per RDS db.t4g.micro Multi-AZ instance hour (or partial hour) running PostgreSQL"
+        }
+      ]
+    },
+    "rds_db_t4g_micro_single_az": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "CHYZEV8S4UENT3Z6",
+      "usagetype": "CAN1-InstanceUsage:db.t4g.micro",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0180000000",
+          "description": "$ 0.018 per RDS db.t4g.micro Single-AZ instance hour (or partial hour) running PostgreSQL"
+        }
+      ]
+    },
+    "rds_db_t4g_small_multi_az": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "RBBTP43HSFHB9A2B",
+      "usagetype": "CAN1-Multi-AZUsage:db.t4g.small",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0700000000",
+          "description": "$ 0.07 per RDS db.t4g.small Multi-AZ instance hour (or partial hour) running PostgreSQL"
+        }
+      ]
+    },
+    "rds_db_t4g_small_single_az": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "EF7F8G3VYVSN4USA",
+      "usagetype": "CAN1-InstanceUsage:db.t4g.small",
+      "unit": "Hrs",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0350000000",
+          "description": "$ 0.035 per RDS db.t4g.small Single-AZ instance hour (or partial hour) running PostgreSQL"
+        }
+      ]
+    },
+    "rds_gp3_multi_az_gb_month": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "RA59PH7JZYAEQ3HG",
+      "usagetype": "CAN1-RDS:Multi-AZ-GP3-Storage",
+      "unit": "GB-Mo",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.2540000000",
+          "description": "$0.254 per GB-month of provisioned GP3 storage for Multi-AZ deployments running PostgreSQL"
+        }
+      ]
+    },
+    "rds_gp3_single_az_gb_month": {
+      "offer": "AmazonRDS",
+      "region": "ca-central-1",
+      "sku": "PD4BWQ8SDC5SSPVK",
+      "usagetype": "CAN1-RDS:GP3-Storage",
+      "unit": "GB-Mo",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.1270000000",
+          "description": "$0.127 per GB-month of provisioned GP3 storage running PostgreSQL"
+        }
+      ]
+    },
+    "route53_zone_month": {
+      "offer": "AmazonRoute53",
+      "region": "aws-other",
+      "sku": "KVPGEJE88UW8S779",
+      "usagetype": "HostedZone",
+      "unit": "HostedZone",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "25",
+          "usd": "0.5000000000",
+          "description": "$0.50 per Hosted Zone for the first 25 Hosted Zones"
+        },
+        {
+          "from": "25",
+          "to": "Inf",
+          "usd": "0.1000000000",
+          "description": "$0.10 per Hosted Zone for additional Hosted Zones"
+        }
+      ]
+    },
+    "s3_get_request": {
+      "offer": "AmazonS3",
+      "region": "ca-central-1",
+      "sku": "56GRD53C8EEUF5SE",
+      "usagetype": "CAN1-Requests-Tier2",
+      "unit": "Requests",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0000004400",
+          "description": "$0.0044 per 10,000 GET and all other requests"
+        }
+      ]
+    },
+    "s3_put_request": {
+      "offer": "AmazonS3",
+      "region": "ca-central-1",
+      "sku": "8EZXHUYH7B92R35H",
+      "usagetype": "CAN1-Requests-Tier1",
+      "unit": "Requests",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0000055000",
+          "description": "$0.0055 per 1,000 PUT, COPY, POST, or LIST requests"
+        }
+      ]
+    },
+    "s3_standard_gb_month": {
+      "offer": "AmazonS3",
+      "region": "ca-central-1",
+      "sku": "9MDYGCA9S4SXXTJF",
+      "usagetype": "CAN1-TimedStorage-ByteHrs",
+      "unit": "GB-Mo",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "51200",
+          "usd": "0.0250000000",
+          "description": "$0.025 per GB - first 50 TB / month of storage used"
+        },
+        {
+          "from": "51200",
+          "to": "512000",
+          "usd": "0.0240000000",
+          "description": "$0.024 per GB - next 450 TB / month of storage used"
+        },
+        {
+          "from": "512000",
+          "to": "Inf",
+          "usd": "0.0230000000",
+          "description": "$0.023 per GB - storage used / month over 500 TB"
+        }
+      ]
+    },
+    "secret_month": {
+      "offer": "AWSSecretsManager",
+      "region": "ca-central-1",
+      "sku": "4H7JXWCMWMQERTVA",
+      "usagetype": "CAN1-AWSSecretsManager-Secrets",
+      "unit": "Secrets",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.4000000000",
+          "description": "$0.40 per Secret"
+        }
+      ]
+    },
+    "vended_logs_gb": {
+      "offer": "AmazonCloudWatch",
+      "region": "ca-central-1",
+      "sku": "U6DKW5J9QDXNY8C3",
+      "usagetype": "CAN1-VendedLog-Bytes",
+      "unit": "GB",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "10240",
+          "usd": "0.5500000000",
+          "description": "$0.55 per GB of vended logs ingested in Standard log class for the first 10TB - Canada (Central)"
+        },
+        {
+          "from": "10240",
+          "to": "30720",
+          "usd": "0.2750000000",
+          "description": "$0.275 per GB of vended logs ingested in Standard log class for the next 20TB - Canada (Central)"
+        },
+        {
+          "from": "30720",
+          "to": "51200",
+          "usd": "0.1100000000",
+          "description": "$0.11 per GB of vended logs ingested in Standard log class for the next 20TB - Canada (Central)"
+        },
+        {
+          "from": "51200",
+          "to": "Inf",
+          "usd": "0.0550000000",
+          "description": "$0.055 per GB of vended logs ingested in Standard log class over 50TB - Canada (Central)"
+        }
+      ]
+    },
+    "waf_acl_month": {
+      "offer": "awswaf",
+      "region": "aws-other",
+      "sku": "DYTQ8YBXB7SEXYTZ",
+      "usagetype": "Global-WebACLV2",
+      "unit": "Month",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "5.0000000000",
+          "description": "$5.00 per web ACL created (prorated hourly)"
+        }
+      ]
+    },
+    "waf_request": {
+      "offer": "awswaf",
+      "region": "aws-other",
+      "sku": "ZUJ6FJRDBSGRHVNZ",
+      "usagetype": "Global-RequestV2-Tier0",
+      "unit": "Request",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "0.0000006000",
+          "description": "$0.60 per million Request for Request Processed Tier0 in CloudFront"
+        }
+      ]
+    },
+    "waf_rule_month": {
+      "offer": "awswaf",
+      "region": "aws-other",
+      "sku": "VRM2EPFJG75YBY5A",
+      "usagetype": "Global-RuleV2",
+      "unit": "Month",
+      "tiers": [
+        {
+          "from": "0",
+          "to": "Inf",
+          "usd": "1.0000000000",
+          "description": "$1.00 per rule created (prorated hourly)"
+        }
+      ]
+    }
+  }
+}

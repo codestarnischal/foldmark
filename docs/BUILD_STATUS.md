@@ -16,7 +16,7 @@ tested against a contract double, and kept off by a hard default. The Render dem
 | G0 Repository baseline | **met** | Section G0 below | none |
 | G1 Engine and evidence | in progress: data plane, order routing and EXP-0004 preregistration done; real-data evaluation blocked | `tests/unit/test_dataplane.py` (17), `axiom dataplane`; `tests/unit/test_routing.py` (44), `axiom routing drill` (29/29); `tests/unit/test_execution_aware.py` (13), `axiom research eap-synthetic` | Licensed equity/ETF prices (operator: provider contract and key); broker sandbox (operator: SnapTrade partner keys) |
 | G2 Ask and interface | **met (SYNTHETIC, web build)** | G2a: `docs/ASK_FOLDMARK.md`; `tests/integration/test_ask_flows.py` (9), `tests/unit/test_ask_grounding.py` (12). G2b: `scripts/e2e_mobile.sh` (49 on-screen checks, 0 page or console errors, 15 views at 390, 768 and 1,440 px); `design/ASSET_USAGE.md`; `docs/evidence/g2/contact-{390,768,1440}.jpg` | none for the Practice flows. An opt-in language provider needs an operator decision and a provider key (billed). Native iOS/Android runs need a simulator or device |
-| G3 Cloud and security | in progress: G3a security controls and acceptance matrix **done** (loopback, SYNTHETIC); G3b infrastructure pending | `docs/SECURITY.md`; `uv run axiom security acceptance` (56/56 rows; `docs/evidence/g3/security-acceptance.md`); `tests/integration/test_security_ops.py` (5), `tests/unit/test_security.py` (11) | Real-endpoint TLS measurements and KMS-backed keys need an AWS account and an approved test context (operator) |
+| G3 Cloud and security | **partly met**: G3a security controls and acceptance matrix done (loopback, SYNTHETIC). G3b infrastructure plan done: Terraform for `ca-central-1`, offline checker, signed release and reviewed deploy workflows, sourced cost map, draft targets, cutover/rollback runbook. **Not run:** `terraform validate`, the dry plans and checkov (Terraform could not be executed here), any AWS plan, apply or restore | `docs/SECURITY.md` (per-hop matrix; `axiom security acceptance` 56/56); `docs/CLOUD.md`; `docs/RUNBOOK_CUTOVER.md`; `uv run axiom infra check` (34/34 rules, 0 findings; `docs/evidence/g3/infra-check.json`); `uv run axiom infra cost` (`docs/evidence/g3/cost-*.json`); 85 infrastructure tests | Terraform execution for fmt, validate, dry plans and checkov (the CI `infrastructure` job or an operator machine). A staging run needs AWS accounts, a domain and a recorded approval for billed resources (operator). Real-endpoint TLS measurements need the deployed edge (operator) |
 | G4 Live shadow | not started | | |
 | G5 Approved limited live | **no-go by default** | | |
 
@@ -116,6 +116,54 @@ tested against a contract double, and kept off by a hard default. The Render dem
   `scripts/verify.sh` exit 0 in 65 s; 315 tests; acceptance 47/47; security 56/56; routing drill
   29/29.
 
+- **2026-12-07 G3b.** Infrastructure for AWS `ca-central-1` as a reviewed plan; nothing applied.
+  - *Part 1, commit `061dd43`.*
+    - Terraform in `infra/terraform`: a root stack, nine modules, the staging and production
+      settings in separate accounts, a state bootstrap and a credential-free dry-plan override.
+    - CloudFront reaches an internal ALB through a VPC origin. The ALB uses a post-quantum
+      hybrid policy and re-encrypts to the task on 8443.
+    - `axiom infra check`: a dependency-free HCL reader and 34 rules, each shown to fire on a
+      broken copy of the configuration.
+    - App hardening: `Cache-Control` per path (`no-store` on `/v1`), and a redacting, query-free
+      access log. The demo mailbox moved to POST: its ticket had travelled in a URL that CDN and
+      load balancer logs keep. Plus `--tls-self-signed` for the task hop, and a fail-closed
+      `axiom worker`.
+  - *Part 2.*
+    - Three GitHub workflows, every action pinned to a commit verified with `git ls-remote`:
+      - CI: `verify.sh` and `lint.sh`.
+      - Release: main only. It builds linux/amd64 with provenance and an SBOM, signs with a KMS
+        key through cosign v2.6.6 without the public transparency log, and verifies.
+      - Deploy: manual. It verifies the signature against the committed key, plans with a
+        read-only role, runs `axiom infra check --plan`, then applies the saved plan after the
+        environment's reviewers approve.
+    - GitHub OIDC roles. The plan role's ReadOnlyAccess is paired with denies on every data read.
+    - A cost map sourced from the public AWS Price List: 40 prices from 14 offer files, each with
+      its SKU and offer version (`infra/pricing/prices.json`). `axiom infra cost` estimates each
+      environment from its own tfvars and fails above the budget alarm:
+      - staging: $98.18 a month running, $70.96 idle, $150 budget;
+      - production: $213.44 running, $183.89 idle, $400 budget.
+      - Checked by hand against the unit prices.
+    - Found in review and fixed: the WAF kept sampled requests, whose headers include
+      `Authorization`, and ReadOnlyAccess could read them. Sampling is off, the plan role is
+      denied `wafv2:GetSampledRequests`, and LOG-1 and IAM-2 enforce both.
+    - Found by this checkpoint's own verify run and fixed: a race in the G3a loopback TLS
+      checks. Under CPU load the server's close reset the connection before the client read
+      the `certificate_revoked` alert: 35 of 80 concurrent runs failed. The server now
+      half-closes and drains first, and OpenSSL group configs are written atomically. 0 of 160
+      runs fail; a regression test reproduces the old failure.
+    - Docs: `docs/CLOUD.md` (what ran where, architecture, identities, caching, logs and
+      redaction, spend caps, cost map, draft targets, unresolved provider requirements,
+      operator steps C1–C4) and `docs/RUNBOOK_CUTOVER.md` (cutover, rollback, import, restore
+      drill, migration reconciliation that refuses demo records). `docs/SECURITY.md` hops 2–4
+      now match the Terraform.
+  - *Observed.* `scripts/verify.sh` exit 0 in 45 s; 414 tests; acceptance 47/47; security 56/56;
+    infra check 34/34 rules, 0 findings; routing drill 29/29. `scripts/e2e_mobile.sh` exit 0 in
+    49 s, with 49 on-screen checks and 0 page errors.
+  - *Not run here.* `terraform fmt` and `validate`, the offline dry plans and checkov: the
+    session refused to execute Terraform and `uvx checkov`, and `registry.terraform.io` is
+    blocked. They are pending in the CI `infrastructure` job. No AWS plan, apply, header check or
+    restore was run: those need the operator's accounts and approval.
+
 ## G0 Repository baseline
 
 ### Commands and observed results (2026-12-07)
@@ -135,9 +183,10 @@ whose ML-DSA and ML-KEM support comes from its bundled OpenSSL.
 
 ### Network reachability from this build container
 
-Package registries (PyPI, npm, conda-forge) and `releases.hashicorp.com` are reachable.
-`www.bankofcanada.ca`, `registry.terraform.io`, GitHub release downloads and every AWS endpoint are
-not. Outbound TLS passes through the sandbox's intercepting proxy, so a handshake measured from
+Package registries (PyPI, npm, conda-forge), `releases.hashicorp.com`, the public AWS Price List
+(`pricing.us-east-1.amazonaws.com`, no account) and `git ls-remote` to github.com are reachable.
+`www.bankofcanada.ca`, `registry.terraform.io` (the proxy refuses it with 403), GitHub release
+downloads and the AWS service APIs are not. Outbound TLS passes through the sandbox's intercepting proxy, so a handshake measured from
 here describes the proxy, not the remote service.
 
 ### Module map

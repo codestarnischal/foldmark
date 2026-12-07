@@ -613,6 +613,41 @@ def _infra_check(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+def _infra_prices(args: argparse.Namespace) -> int:
+    """Refresh infra/pricing/prices.json from the public AWS Price List (network, no account)."""
+    from axiom.infra import costs
+
+    out = Path(args.out) if args.out else repo_root() / "infra" / "pricing" / "prices.json"
+    try:
+        snapshot = costs.refresh(out)
+    except costs.PriceError as e:
+        print(f"price refresh failed: {e}", file=sys.stderr)
+        return 1
+    print(f"wrote {len(snapshot['prices'])} prices from {len(snapshot['offers'])} offers to {out}")
+    for name, offer in snapshot["offers"].items():
+        print(f"  {name}: version {offer['version']} ({offer['publicationDate']})")
+    return 0
+
+
+def _infra_cost(args: argparse.Namespace) -> int:
+    """Monthly estimate for one environment from its tfvars and the committed price snapshot."""
+    from axiom.infra import costs
+
+    root = Path(args.root) if args.root else repo_root() / "infra" / "terraform"
+    prices_path = (
+        Path(args.prices) if args.prices else repo_root() / "infra" / "pricing" / "prices.json"
+    )
+    if not prices_path.exists():
+        print(f"no price snapshot at {prices_path}: run `axiom infra prices`", file=sys.stderr)
+        return 1
+    est = costs.estimate(root, args.env, costs.Prices.load(prices_path))
+    print(costs.render(est))
+    if args.json:
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json).write_text(est.as_json() + "\n")
+    return 0 if not est.budget_usd or est.running <= est.budget_usd else 1
+
+
 def _worker(args: argparse.Namespace) -> int:
     """A separate engine worker process. Refused in this build: see docs/CLOUD.md (R-ENG-1/2)."""
     print(
@@ -755,6 +790,15 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--plan", help="`terraform show -json` output to check as well")
     r.add_argument("--json", help="write the report as JSON to this path")
     r.set_defaults(fn=_infra_check)
+    r = is_.add_parser("prices", help="refresh the AWS list-price snapshot (public, no account)")
+    r.add_argument("--out", help="snapshot path (default: infra/pricing/prices.json)")
+    r.set_defaults(fn=_infra_prices)
+    r = is_.add_parser("cost", help="monthly cost estimate for one environment; fails over budget")
+    r.add_argument("--env", required=True, choices=("staging", "production"))
+    r.add_argument("--root", help="Terraform root (default: infra/terraform)")
+    r.add_argument("--prices", help="price snapshot (default: infra/pricing/prices.json)")
+    r.add_argument("--json", help="write the estimate as JSON to this path")
+    r.set_defaults(fn=_infra_cost)
     args = p.parse_args(argv)
     return int(args.fn(args))
 

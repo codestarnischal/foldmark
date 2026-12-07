@@ -78,6 +78,45 @@ resource "aws_iam_role_policy" "plan_state" {
   policy = data.aws_iam_policy_document.state_read.json
 }
 
+# ReadOnlyAccess also reads object contents, log events and stored values. A plan needs none of
+# them (it reads configuration, not data), and any branch of the repository may assume this
+# role, so they are denied outright. The state objects stay readable, and so do container
+# images (our own code), which the deploy workflow pulls to verify their signatures.
+data "aws_iam_policy_document" "plan_no_data" {
+  statement {
+    sid           = "NoObjectContentsOutsideState"
+    effect        = "Deny"
+    actions       = ["s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectAttributes", "s3:GetObjectTorrent"]
+    not_resources = ["arn:aws:s3:::${var.state_bucket_name}/*"]
+  }
+  statement {
+    sid    = "NoLogContents"
+    effect = "Deny"
+    actions = [
+      "logs:GetLogEvents", "logs:FilterLogEvents", "logs:StartQuery", "logs:GetQueryResults",
+      "logs:StartLiveTail", "logs:GetLogRecord", "logs:Unmask",
+      "wafv2:GetSampledRequests", # request samples carry headers, Authorization included
+    ]
+    resources = ["*"]
+  }
+  statement {
+    sid    = "NoStoredValues"
+    effect = "Deny"
+    actions = [
+      "secretsmanager:GetSecretValue", "ssm:GetParameter", "ssm:GetParameters",
+      "ssm:GetParametersByPath", "dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:Query",
+      "dynamodb:Scan",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "plan_no_data" {
+  name   = "no-data-reads"
+  role   = aws_iam_role.plan.id
+  policy = data.aws_iam_policy_document.plan_no_data.json
+}
+
 # Image signing key for cosign (ECDSA P-256 in KMS; the private key never leaves KMS).
 resource "aws_kms_key" "image_signing" {
   count                    = var.enable_release ? 1 : 0
