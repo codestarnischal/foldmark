@@ -13,7 +13,8 @@ uv run ruff format --check src/axiom/execution tests/unit/test_money.py tests/un
   src/axiom/dataplane tests/unit/test_dataplane.py src/axiom/routing tests/unit/test_routing.py \
   src/axiom/alpha tests/unit/test_execution_aware.py src/axiom/api/ops.py tests/integration/test_security_ops.py \
   src/axiom/api/logs.py tests/integration/test_api_edge.py src/axiom/infra tests/unit/test_infra_policy.py \
-  src/axiom/cli.py tests/unit/test_infra_costs.py tests/unit/test_workflows.py
+  src/axiom/cli.py tests/unit/test_infra_costs.py tests/unit/test_workflows.py \
+  tests/unit/test_comprehension_doc.py
 uv run mypy src
 uv run pytest -q
 uv run axiom fixture verify

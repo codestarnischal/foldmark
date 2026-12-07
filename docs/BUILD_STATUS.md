@@ -15,10 +15,10 @@ tested against a contract double, and kept off by a hard default. The Render dem
 |---|---|---|---|
 | G0 Repository baseline | **met** | Section G0 below | none |
 | G1 Engine and evidence | in progress: data plane, order routing and EXP-0004 preregistration done; real-data evaluation blocked | `tests/unit/test_dataplane.py` (17), `axiom dataplane`; `tests/unit/test_routing.py` (44), `axiom routing drill` (29/29); `tests/unit/test_execution_aware.py` (13), `axiom research eap-synthetic` | Licensed equity/ETF prices (operator: provider contract and key); broker sandbox (operator: SnapTrade partner keys) |
-| G2 Ask and interface | **met (SYNTHETIC, web build)** | G2a: `docs/ASK_FOLDMARK.md`; `tests/integration/test_ask_flows.py` (9), `tests/unit/test_ask_grounding.py` (12). G2b: `scripts/e2e_mobile.sh` (49 on-screen checks, 0 page or console errors, 15 views at 390, 768 and 1,440 px); `design/ASSET_USAGE.md`; `docs/evidence/g2/contact-{390,768,1440}.jpg` | none for the Practice flows. An opt-in language provider needs an operator decision and a provider key (billed). Native iOS/Android runs need a simulator or device |
+| G2 Ask and interface | **met (SYNTHETIC, web build)** | G2a: `docs/ASK_FOLDMARK.md`; `tests/integration/test_ask_flows.py` (9), `tests/unit/test_ask_grounding.py` (12). G2b: `scripts/e2e_mobile.sh` (52 on-screen checks, 3 of them comprehension checks, 0 page or console errors, 15 views at 390, 768 and 1,440 px); `docs/COMPREHENSION_TEST.md`; `design/ASSET_USAGE.md`; `docs/evidence/g2/contact-{390,768,1440}.jpg` | none for the Practice flows. An opt-in language provider needs an operator decision and a provider key (billed). Native iOS/Android runs need a simulator or device |
 | G3 Cloud and security | **partly met**: G3a security controls and acceptance matrix done (loopback, SYNTHETIC). G3b infrastructure plan done: Terraform for `ca-central-1`, offline checker, signed release and reviewed deploy workflows, sourced cost map, draft targets, cutover/rollback runbook. **Not run:** `terraform validate`, the dry plans and checkov (Terraform could not be executed here), any AWS plan, apply or restore | `docs/SECURITY.md` (per-hop matrix; `axiom security acceptance` 56/56); `docs/CLOUD.md`; `docs/RUNBOOK_CUTOVER.md`; `uv run axiom infra check` (34/34 rules, 0 findings; `docs/evidence/g3/infra-check.json`); `uv run axiom infra cost` (`docs/evidence/g3/cost-*.json`); 85 infrastructure tests | Terraform execution for fmt, validate, dry plans and checkov (the CI `infrastructure` job or an operator machine). A staging run needs AWS accounts, a domain and a recorded approval for billed resources (operator). Real-endpoint TLS measurements need the deployed edge (operator) |
-| G4 Live shadow | not started | | |
-| G5 Approved limited live | **no-go by default** | | |
+| G4 Live shadow | **not started: blocked**. Readiness recorded per requirement; no forward shadow report exists | `docs/LIVE_GATES.md` (G4 readiness and the required report); drills `shadow_sends_nothing`, `observe_places_nothing`, `read_only_adapter_has_no_submit_path`; `docs/CAPABILITY_MATRIX.md` | A licensed live feed (operator: market-data licence and key). A connected account (SnapTrade partner credentials; a user's view-only consent). Hosted runtime (operator: AWS accounts and approval; engineering: `LIVE_OBSERVE`/`LIVE_SHADOW` in the hosted runtime, R-ENG-1/2) |
+| G5 Approved limited live | **NO-GO (written)**. All five live layers stay off; every owner is unassigned | `docs/LIVE_GATES.md` (decision, conditions, owners by role); drills `live_off_by_default` and `live_gates_each_veto`; Portfolio shows "Live trading: Off" | G4 first. Then: Canadian securities counsel; privacy counsel; SnapTrade production access and each brokerage's trade scope; a data licence covering live use; the operator's risk terms in a signed authorization; staffed on-call; an independent security review; the live path wired into the hosted API (engineering) |
 
 ## Checkpoint log
 
@@ -163,6 +163,27 @@ tested against a contract double, and kept off by a hard default. The Render dem
     session refused to execute Terraform and `uvx checkov`, and `registry.terraform.io` is
     blocked. They are pending in the CI `infrastructure` job. No AWS plan, apply, header check or
     restore was run: those need the operator's accounts and approval.
+- **2026-12-07 G4/G5 and handoff.** Records for the gates this build cannot pass on its own.
+  - `docs/LIVE_GATES.md`:
+    - G4 readiness, requirement by requirement, with the party or credential each one waits for.
+      It also specifies the forward shadow report: at least EXP-0004's 6 months and 200 decisions,
+      with latency, coverage, outages, performance and operational readiness.
+    - The written G5 NO-GO: the five live layers and their current state, what a user sees, and
+      eleven conditions with owners by role. No owner is named, and an unnamed owner is a
+      missing gate.
+  - `docs/CAPABILITY_MATRIX.md`: every data, account, broker and service capability, split into
+    offline, real feed or service, paper or sandbox broker, and production. Each cell gives its
+    evidence or the party it waits for.
+  - `docs/COMPREHENSION_TEST.md`:
+    - a beginner flow and 14 questions, each with its answer and the exact on-screen text that
+      answers it;
+    - `tests/unit/test_comprehension_doc.py` checks that every quoted string is asserted by
+      the e2e journey;
+    - three journey A checks were added for the answers not yet asserted;
+    - the moderated test with five beginners is specified, not run: it needs the operator.
+  - *Observed.* `scripts/verify.sh` exit 0 in 44 s; 416 tests; acceptance 47/47; security 56/56;
+    infra check 34/34 rules, 0 findings; routing drill 29/29; cost estimates unchanged.
+    `scripts/e2e_mobile.sh` exit 0 in 45 s, with 52 on-screen checks and 0 page errors.
 
 ## G0 Repository baseline
 

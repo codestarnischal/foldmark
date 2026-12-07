@@ -137,6 +137,7 @@ async function journeyA(browser) {
   await text("Your sample is ready.").waitFor();
   check(await page.getByLabel(/^Practice balance: \$2,000\.00 CAD\./).isVisible(), "Today shows the sample balance $2,000.00 CAD from the service");
   check(await text("57.0%").isVisible(), "Today shows the US fund share 57.0%");
+  check(await text("No real orders sent · simulated money").isVisible(), "comprehension: Today says no real orders are sent and the money is simulated");
   check((await assetsLoaded(page)).includes("art-today-river-linocut"), "Today shows the river artwork, loaded");
   await snap(page, "today-start");
   const cta = await btn("Ask why my mix drifted").boundingBox();
@@ -145,6 +146,7 @@ async function journeyA(browser) {
     `phone 390x844: Today's primary action is on screen above the tab bar without scrolling (action ends at ${cta && Math.round(cta.y + cta.height)} px, tab bar starts at ${bar && Math.round(bar.y)} px)`);
 
   await page.getByRole("tab", { name: "Ask" }).click();
+  check(await text("nothing changes until you press a control").isVisible(), "comprehension: Ask says nothing changes until you press a control");
   await btn("Ask: Why did my mix drift?").click();
   await text("Your US fund is 57.0% of the portfolio").waitFor();
   await btn("Ask: Could $2,000 become $100,000 in a year?").click();
@@ -162,6 +164,7 @@ async function journeyA(browser) {
   await text("Choose how it runs.").waitFor();
   const start = btn("Start practice rule");
   check(await start.isDisabled(), "consent button is disabled until a mode is chosen explicitly");
+  check(await text("Review each proposed trade before it is simulated").isVisible(), "comprehension: Show me first is explained as reviewing each trade before it is simulated");
   await page.getByRole("radio", { name: /Show me first/ }).click();
   await snap(page, "rule-approval");
   await start.click();
