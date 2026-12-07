@@ -400,6 +400,38 @@ def _dataplane(args: argparse.Namespace) -> int:
     return 0
 
 
+def _routing_drill(args: argparse.Namespace) -> int:
+    from axiom.routing.drill import run_drill
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(args.dir) if args.dir else Path(tmp)
+        results = run_drill(root)
+    width = max(len(r.name) for r in results)
+    for r in results:
+        print(f"{'PASS' if r.passed else 'FAIL'}  {r.name:<{width}}  {r.detail}")
+    passed = sum(r.passed for r in results)
+    print(
+        f"routing drill: {passed}/{len(results)} scenarios passed "
+        "(contract broker double, offline; no real broker, no network)"
+    )
+    return 0 if passed == len(results) else 1
+
+
+def _routing_capabilities(args: argparse.Namespace) -> int:
+    from axiom.routing.broker import CAPABILITY_MATRIX
+
+    for name, c in CAPABILITY_MATRIX.items():
+        kinds = ",".join(sorted(t.value for t in c.order_types)) or "-"
+        tifs = ",".join(sorted(t.value for t in c.time_in_force)) or "-"
+        print(
+            f"{name}: scope={c.connection_scope} orders={kinds} tif={tifs} "
+            f"fractional={c.fractional} client-ids+lookup={c.client_order_ids and c.order_lookup} "
+            f"simulated={c.simulated} production-approved={c.production_approved}\n"
+            f"    source: {c.verified_from}"
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="axiom", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -458,6 +490,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--live", action="store_true", help="one live Bank of Canada Valet request")
     s.add_argument("--live-start", default=None, help="start_date for the live request")
     s.set_defaults(fn=_dataplane)
+    s = sub.add_parser("routing", help="order routing: offline failure drill and capabilities")
+    rs = s.add_subparsers(dest="routing_cmd", required=True)
+    r = rs.add_parser(
+        "drill", help="run every routing failure scenario against the contract double"
+    )
+    r.add_argument("--dir", default=None, help="keep the scenario databases here (must be new)")
+    r.set_defaults(fn=_routing_drill)
+    r = rs.add_parser("capabilities", help="print the broker capability matrix")
+    r.set_defaults(fn=_routing_capabilities)
     s = sub.add_parser("serve", help="run the local Practice API on loopback (demo, SYNTHETIC)")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))

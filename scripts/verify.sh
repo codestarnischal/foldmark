@@ -10,7 +10,7 @@ uv sync --frozen
 uv run ruff check src tests
 uv run ruff format --check src/axiom/execution tests/unit/test_money.py tests/unit/test_e1_*.py \
   tests/unit/test_e3_*.py tests/integration/test_e1_acceptance.py src/axiom/security tests/unit/test_security.py \
-  src/axiom/dataplane tests/unit/test_dataplane.py
+  src/axiom/dataplane tests/unit/test_dataplane.py src/axiom/routing tests/unit/test_routing.py
 uv run mypy src
 uv run pytest -q
 uv run axiom fixture verify
@@ -23,4 +23,5 @@ uv run axiom forecast --db "$tmp/engine.sqlite"   # second run: every job alread
 uv run axiom dataplane --db "$tmp/dataplane.sqlite"
 uv run axiom dataplane --db "$tmp/dataplane.sqlite"   # replay: nothing new, same content digest
 uv run python -m axiom.security.pqtls
+uv run axiom routing drill
 echo "verify.sh: all steps passed"

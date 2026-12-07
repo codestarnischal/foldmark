@@ -14,7 +14,7 @@ tested against a contract double, and kept off by a hard default. The Render dem
 | Gate | Status | Evidence | Blocked on (party / credential) |
 |---|---|---|---|
 | G0 Repository baseline | **met** | Section G0 below | none |
-| G1 Engine and evidence | in progress: canonical data plane done | `tests/unit/test_dataplane.py` (17), `axiom dataplane` | Licensed equity/ETF prices (operator: provider contract and key) |
+| G1 Engine and evidence | in progress: data plane and order routing done | `tests/unit/test_dataplane.py` (17), `axiom dataplane`; `tests/unit/test_routing.py` (44), `axiom routing drill` (29/29) | Licensed equity/ETF prices (operator: provider contract and key); broker sandbox (operator: SnapTrade partner keys) |
 | G2 Ask and interface | not started | | |
 | G3 Cloud and security | in progress (security controls on loopback) | `tests/unit/test_security.py` | |
 | G4 Live shadow | not started | | |
@@ -35,6 +35,16 @@ tested against a contract double, and kept off by a hard default. The Render dem
   REAL-HISTORICAL; live requests are blocked by this container's network). The canonical
   coverage at fixture session 40 equals the E1 scan (5 fresh, 1 stale, 1 missing, 1 unknown).
   References verified by web search are in `docs/REFERENCES_VERIFIED.md`.
+- **2026-12-07 G1b.** Order routing (`src/axiom/routing/`): per-tenant modes PRACTICE,
+  LIVE_OBSERVE, LIVE_SHADOW and LIVE_APPROVE with per-mode order books; an independent
+  deterministic risk service with an append-only decision journal (every veto reason kept);
+  per-order approvals bound to the order sheet digest with step-up; a transactional outbox and
+  hash-chained append-only order ledger; reconciliation of UNKNOWN orders before any resend;
+  de-duplicated broker events; late fills; a persistent circuit breaker; a pause and kill switch
+  held at the submit boundary; a shadow runner with no broker path; and live dispatch behind five
+  independent default-off layers. `uv run axiom routing drill`: 29/29 scenarios pass against the
+  contract broker double (offline). Contract and capability matrix: `docs/BROKER_CONTRACT.md`.
+  Not wired to the hosted API yet (Practice there still uses the E1 simulator).
 
 ## G0 Repository baseline
 
@@ -70,6 +80,8 @@ here describes the proxy, not the remote service.
 | `src/axiom/execution/` | Practice engine: typed money, synthetic fixture market, policy gate, decisions, paper simulator, hash-chained ledger, forecast records (E3), session jobs |
 | `src/axiom/api/` | FastAPI service: email-code auth, portfolio, deterministic chat, rules, proposals, orders, journal, pause, forecasts, background worker, static web client |
 | `src/axiom/security/` | New: loopback hybrid-TLS checks, ML-DSA-65 receipts and ledger checkpoints, AES-256-GCM envelope encryption |
+| `src/axiom/dataplane/` | New (G1a): canonical point-in-time event store, views, coverage, Bank of Canada FX adapter |
+| `src/axiom/routing/` | New (G1b): tenant modes, deployment and operator gates, risk service, approvals, outbox and order ledger, broker contract double, shadow runner, drill |
 | `apps/mobile/` | Expo / React Native client; web build served by the API |
 | `tests/` | 204 tests before this brief (unit, integration, acceptance); `tests/fixtures/synthetic_market_v1` |
 | `research/`, `docs/` | Experiment records and gate evidence |
