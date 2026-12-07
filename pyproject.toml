@@ -15,6 +15,7 @@ dependencies = [
     "exchange-calendars>=4.5",
     "fastapi>=0.115",
     "uvicorn>=0.30",
+    "cryptography>=51",
 ]
 
 [project.scripts]

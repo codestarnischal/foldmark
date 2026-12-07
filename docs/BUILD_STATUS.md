@@ -1,0 +1,80 @@
+# Build status: production build brief (gates G0–G5)
+
+This file is the running checkpoint record for the production build brief
+(`Foldmark_Claude_Live_Build_Prompt.md`, received 2026-12-07). Read it first when resuming work.
+Each checkpoint names the exact command and its observed result. Evidence classes follow
+`docs/GATES.md`: SYNTHETIC, REAL-HISTORICAL, PROSPECTIVE, PRODUCTION.
+
+Standing limits, unchanged by the brief: no real order is submitted, no paid resource is created,
+no secret is printed, and no live capability is switched on. Live order routing is built,
+tested against a contract double, and kept off by a hard default. The Render demo stays a demo.
+
+## Gate summary
+
+| Gate | Status | Evidence | Blocked on (party / credential) |
+|---|---|---|---|
+| G0 Repository baseline | **met** | Section G0 below | none |
+| G1 Engine and evidence | in progress | | |
+| G2 Ask and interface | not started | | |
+| G3 Cloud and security | in progress (security controls on loopback) | `tests/unit/test_security.py` | |
+| G4 Live shadow | not started | | |
+| G5 Approved limited live | **no-go by default** | | |
+
+## Checkpoint log
+
+- **2026-12-07 G0.** Baseline re-run on commit `b474cd1`: `scripts/verify.sh` exit 0 in 36 s.
+  The kit's post-quantum TLS proof of concept run as shipped and failed closed (system OpenSSL
+  3.0.13). Its checks were ported to the interpreter's OpenSSL 3.5.9: 9/9 loopback transport
+  scenarios pass, and ML-DSA-65 receipts and checkpoints verify and reject modification.
+
+## G0 Repository baseline
+
+### Commands and observed results (2026-12-07)
+
+| Command | Observed |
+|---|---|
+| `git log -1` | `b474cd1` on `foldmark/e1-engine-slice` (tracks `origin/main` of the demo repository); clean tree |
+| `scripts/verify.sh` | exit 0, 36 s: ruff clean; mypy clean; 204 tests pass; fixture hashes verify; backtest; scan; acceptance **47/47**; replay verifies the hash chain and every snapshot; forecast job run twice (65 jobs, then 0 new; 732 records, 602 scores) |
+| `python3 -I reference/security/Foldmark_PQ_TLS_PoC.py` | exit 1: `RuntimeError: The temporary TLS server did not start.` The script calls the system `openssl` binary, which is OpenSSL 3.0.13 here (no X25519MLKEM768, no ML-DSA). Getting OpenSSL 3.5 for the command line meant running a binary downloaded from conda-forge; this build environment's safety policy refused that, and the download was deleted unrun |
+| `uv run python -m axiom.security.pqtls` | exit 0 on the interpreter's **OpenSSL 3.5.9**: the same three transport checks as the PoC plus six more, 9/9 PASS (table in G3) |
+| `uv run pytest tests/unit/test_security.py` | 11 passed: the transport matrix; ServerHello parsing; canonical JSON; ML-DSA-65 receipt sign/verify/modification; key rotation lineage and a forged rotation; checkpoint tail-truncation, reordering, edit and foreign-key detection; a KMS signer contract stub; AES-256-GCM envelope round trip, context binding, tamper, wrong key, rotation, 300 unique nonces; a KMS data-key contract stub |
+| `scripts/e2e_mobile.sh` | last pass recorded 2026-12-07 at `b474cd1` (21 on-screen checks, 0 page errors); re-run at the G2 checkpoint |
+
+Toolchain observed: Python 3.13.18 (uv-managed, OpenSSL 3.5.9 linked), uv 0.11.32, Node 22,
+Ubuntu 24.04 container, system OpenSSL 3.0.13. New dependency: `cryptography` 51.0.1 (locked),
+whose ML-DSA and ML-KEM support comes from its bundled OpenSSL.
+
+### Network reachability from this build container
+
+Package registries (PyPI, npm, conda-forge) and `releases.hashicorp.com` are reachable.
+`www.bankofcanada.ca`, `registry.terraform.io`, GitHub release downloads and every AWS endpoint are
+not. Outbound TLS passes through the sandbox's intercepting proxy, so a handshake measured from
+here describes the proxy, not the remote service.
+
+### Module map
+
+| Path | Role |
+|---|---|
+| `src/axiom/data/`, `storage/` | Research data: provider adapters (Kenneth French library, FRED, Bank of Canada), raw snapshot store with hashes, validation, integrity audit, calendars |
+| `src/axiom/features/`, `forecasting/`, `stats/`, `portfolio/`, `risk/`, `backtest/` | Research math: returns and features, distributional forecasts, inference and splits, estimators and optimizers, risk engine, cost-aware backtester |
+| `src/axiom/experiments/` | Preregistered experiments EXP-0001..0003, governance (holdout ledger), reports |
+| `src/axiom/execution/` | Practice engine: typed money, synthetic fixture market, policy gate, decisions, paper simulator, hash-chained ledger, forecast records (E3), session jobs |
+| `src/axiom/api/` | FastAPI service: email-code auth, portfolio, deterministic chat, rules, proposals, orders, journal, pause, forecasts, background worker, static web client |
+| `src/axiom/security/` | New: loopback hybrid-TLS checks, ML-DSA-65 receipts and ledger checkpoints, AES-256-GCM envelope encryption |
+| `apps/mobile/` | Expo / React Native client; web build served by the API |
+| `tests/` | 204 tests before this brief (unit, integration, acceptance); `tests/fixtures/synthetic_market_v1` |
+| `research/`, `docs/` | Experiment records and gate evidence |
+| `Dockerfile`, `render.yaml` | Public demo on Render (SYNTHETIC, demo sign-in, no broker) |
+
+### Launch checklist (state at G0)
+
+| Item | State |
+|---|---|
+| Clean checkout runs `scripts/verify.sh` without keys | yes |
+| Local product: `scripts/foldmark.sh start` → http://127.0.0.1:8787 | yes (SYNTHETIC) |
+| Hosted demo: https://foldmark-demo.onrender.com | live since 2026-12-07; demo only |
+| Licensed market data for display, storage and prompts | **missing**: operator must choose and sign a provider agreement |
+| Broker or aggregator production access (e.g. SnapTrade) | **missing**: provider approval and credentials |
+| AWS account, budget and approved test context | **missing**: operator |
+| Securities and privacy counsel review | **missing**: operator to engage qualified Canadian counsel |
+| Live order capability | off; no live dispatch is reachable by default |

@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 uv sync --frozen
 uv run ruff check src tests
 uv run ruff format --check src/axiom/execution tests/unit/test_money.py tests/unit/test_e1_*.py \
-  tests/unit/test_e3_*.py tests/integration/test_e1_acceptance.py
+  tests/unit/test_e3_*.py tests/integration/test_e1_acceptance.py src/axiom/security tests/unit/test_security.py
 uv run mypy src
 uv run pytest -q
 uv run axiom fixture verify
