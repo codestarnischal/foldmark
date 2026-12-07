@@ -23,8 +23,9 @@ def client(tmp_path):
 
 
 def sign_in(c: TestClient, email: str) -> dict[str, str]:
-    assert c.post("/v1/auth/request-code", json={"email": email}).status_code == 200
-    body = c.get("/v1/dev/mailbox", params={"email": email}).json()["message"]["body"]
+    r0 = c.post("/v1/auth/request-code", json={"email": email})
+    assert r0.status_code == 200
+    body = c.get("/v1/dev/mailbox", params={"email": email, "ticket": r0.json()["demo_ticket"]}).json()["message"]["body"]
     code = re.search(r"\b(\d{6})\b", body).group(1)
     r = c.post("/v1/auth/verify", json={"email": email, "code": code})
     assert r.status_code == 200, r.text
@@ -256,26 +257,26 @@ def _store(tmp_path, clock):
                         session_ttl=3600, mailbox="local", clock=clock)
 
 
-def _code(s: ProductStore, email: str) -> str:
-    return re.search(r"\b(\d{6})\b", s.mailbox_latest(email)["body"]).group(1)
+def _code(s: ProductStore, email: str, ticket: str) -> str:
+    return re.search(r"\b(\d{6})\b", s.mailbox_latest(email, ticket)["body"]).group(1)
 
 
 def test_codes_are_single_use_expire_and_lock(tmp_path):
     clk = FakeClock()
     s = _store(tmp_path, clk)
-    s.request_code("x@example.com")
-    code = _code(s, "x@example.com")
+    t = s.request_code("x@example.com")
+    code = _code(s, "x@example.com", t)
     token, _, created = s.verify_code("x@example.com", code)
     assert created and s.session_user(token)
     with pytest.raises(AuthError):
         s.verify_code("x@example.com", code)  # single use
-    s.request_code("x@example.com")
-    code = _code(s, "x@example.com")
+    t = s.request_code("x@example.com")
+    code = _code(s, "x@example.com", t)
     clk.t += timedelta(minutes=11)
     with pytest.raises(AuthError):
         s.verify_code("x@example.com", code)  # expired
-    s.request_code("x@example.com")
-    code = _code(s, "x@example.com")
+    t = s.request_code("x@example.com")
+    code = _code(s, "x@example.com", t)
     wrong = "000000" if code != "000000" else "111111"
     for _ in range(5):
         with pytest.raises(AuthError):
@@ -291,11 +292,11 @@ def test_codes_are_single_use_expire_and_lock(tmp_path):
 def test_sends_are_rate_limited_and_verifiers_are_not_codes(tmp_path):
     s = _store(tmp_path, FakeClock())
     for _ in range(5):
-        s.request_code("y@example.com")
+        t = s.request_code("y@example.com")
     with pytest.raises(AuthError) as e:
         s.request_code("y@example.com")
     assert e.value.status == 429
-    code = _code(s, "y@example.com")
+    code = _code(s, "y@example.com", t)
     stored = [r[0] for r in s.conn.execute("SELECT verifier FROM login_codes")]
     assert all(code not in v and len(v) == 64 for v in stored)
     tokens = [r[0] for r in s.conn.execute("SELECT token_digest FROM sessions")]
@@ -307,7 +308,23 @@ def test_unknown_and_known_emails_get_identical_responses(client):
     sign_in(client, "known@example.com")
     a = client.post("/v1/auth/request-code", json={"email": "known@example.com"}).json()
     b = client.post("/v1/auth/request-code", json={"email": "nobody@example.com"}).json()
-    assert a == b
+    assert a.keys() == b.keys() and a.pop("demo_ticket") != b.pop("demo_ticket") and a == b
+
+
+def test_demo_inbox_needs_the_requests_own_ticket(client):
+    t1 = client.post("/v1/auth/request-code", json={"email": "victim@example.com"}).json()["demo_ticket"]
+    t2 = client.post("/v1/auth/request-code", json={"email": "attacker@example.com"}).json()["demo_ticket"]
+    box = lambda e, t: client.get("/v1/dev/mailbox", params={"email": e, "ticket": t}).json()["message"]  # noqa: E731
+    assert box("victim@example.com", "") is None  # knowing the address is not enough
+    assert box("victim@example.com", t2) is None  # nor is another request's ticket
+    assert "code" in box("victim@example.com", t1)["body"]
+
+
+def test_only_a_public_demo_may_bind_a_public_address(monkeypatch):
+    from axiom.cli import main
+
+    monkeypatch.delenv("FOLDMARK_PUBLIC_DEMO", raising=False)
+    assert main(["serve", "--host", "0.0.0.0"]) == 2
 
 
 def test_local_mailbox_is_refused_in_production(tmp_path):

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -286,11 +287,14 @@ def _serve(args: argparse.Namespace) -> int:
     from axiom.api.app import create_app
     from axiom.api.config import Settings
 
-    if args.host not in ("127.0.0.1", "localhost", "::1"):
-        print("refusing to bind a non-loopback address: this is a local demo service", file=sys.stderr)
-        return 2
     settings = Settings.from_env()
     settings.validate()
+    if args.host not in ("127.0.0.1", "localhost", "::1") and not settings.public_demo:
+        print("refusing to bind a non-loopback address: this is a local demo service "
+              "(a hosted public demo sets FOLDMARK_PUBLIC_DEMO=1)", file=sys.stderr)
+        return 2
+    if settings.public_demo:
+        print("PUBLIC DEMO: SYNTHETIC data, simulated money, demo sign-in; no broker, no live trading")
     print(f"Foldmark Practice API on http://{args.host}:{args.port} (data: {settings.data_dir})")
     uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
     return 0
@@ -348,7 +352,7 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(fn=_explain)
     s = sub.add_parser("serve", help="run the local Practice API on loopback (demo, SYNTHETIC)")
     s.add_argument("--host", default="127.0.0.1")
-    s.add_argument("--port", type=int, default=8787)
+    s.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))
     s.set_defaults(fn=_serve)
     args = p.parse_args(argv)
     return int(args.fn(args))

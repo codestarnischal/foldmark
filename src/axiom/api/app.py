@@ -125,7 +125,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "halted" if svc.halted else "ok", "api_version": API_VERSION,
                 "environment": settings.environment, "mode": "PRACTICE", "evidence": "SYNTHETIC",
                 "live_trading": False, "engine": run(svc.engine_health),
-                "web_client": settings.web_dir is not None}
+                "web_client": settings.web_dir is not None, "public_demo": settings.public_demo}
 
     # -- auth ------------------------------------------------------------------------------------
     @app.post("/v1/auth/request-code")
@@ -146,9 +146,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.mailbox == "local" and settings.environment == "demo":
 
         @app.get("/v1/dev/mailbox")
-        def mailbox(email: str) -> dict[str, Any]:
-            """Demo-only local inbox (refused outside environment=demo by Settings.validate)."""
-            return {"message": run(lambda: svc.store.mailbox_latest(email)), "warning": "local demo mailbox"}
+        def mailbox(email: str, ticket: str = "") -> dict[str, Any]:
+            """Demo-only inbox (refused outside environment=demo by Settings.validate). Shows a
+            message only with the ticket returned by the request that produced it."""
+            msg = run(lambda: svc.store.mailbox_latest(email, ticket)) if ticket else None
+            return {"message": msg, "warning": "demo mailbox"}
 
     # -- Practice account ------------------------------------------------------------------------
     @app.post("/v1/practice/sample")

@@ -47,6 +47,10 @@ or forecast integrity check fails. `uv run axiom serve` runs the same server in 
 The client is in [apps/mobile](apps/mobile/README.md). `scripts/e2e_mobile.sh` drives the web build
 through the whole journey in headless Chromium.
 
+Public demo hosting (operator-approved; Render free plan): `render.yaml` and `Dockerfile` build one
+container that serves the same app with `FOLDMARK_PUBLIC_DEMO=1`. In Render, choose **New →
+Blueprint**, pick this repository and deploy. Data resets whenever the container restarts.
+
 Forecast records (E3; illustrative fixture model, not validated):
 ```bash
 uv run axiom forecast --show 40   # 1/5/20-session distributions, scores, calibration, recompute check

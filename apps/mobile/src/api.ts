@@ -383,10 +383,11 @@ const get = <T,>(path: string, token?: string) => call<T>(path, { token });
 
 export const api = {
   health: () => get<{ status: string; live_trading: boolean; environment: string }>("/v1/health"),
-  requestCode: (email: string) => post<{ status: string; delivery: string }>("/v1/auth/request-code", undefined, { email }),
-  demoMailbox: (email: string) =>
+  requestCode: (email: string) =>
+    post<{ status: string; delivery: string; demo_ticket?: string }>("/v1/auth/request-code", undefined, { email }),
+  demoMailbox: (email: string, ticket: string) =>
     get<{ message: { subject: string; body: string; created_at: string } | null; warning: string }>(
-      `/v1/dev/mailbox?email=${encodeURIComponent(email)}`,
+      `/v1/dev/mailbox?email=${encodeURIComponent(email)}&ticket=${encodeURIComponent(ticket)}`,
     ),
   verify: (email: string, code: string) =>
     post<{ token: string; user_id: string; new_user: boolean; has_practice_account: boolean }>(

@@ -30,7 +30,7 @@ function Router() {
     case "signin":
       return <SignIn />;
     case "verify":
-      return <Verify email={route.email} />;
+      return <Verify email={route.email} ticket={route.ticket} />;
     case "start":
       return <ChooseStart />;
     case "ruleApproval":

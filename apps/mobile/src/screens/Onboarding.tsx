@@ -13,13 +13,17 @@ export function SignIn() {
   const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   async function send() {
     const r = await cmd.run("send", () => api.requestCode(email.trim()));
-    if (r) go({ name: "verify", email: email.trim() });
+    if (r) go({ name: "verify", email: email.trim(), ticket: r.demo_ticket ?? "" });
   }
   return (
     <Screen>
       <Header />
       <Title>Welcome.</Title>
       <Body>Sign in or create your account with your email. We'll send you a 6-digit code; there is no password.</Body>
+      <Body muted>
+        This is a demo: codes appear in an on-screen demo inbox, not by email. Any made-up address works, so there is no
+        need to use your real one.
+      </Body>
       <Field
         label="Email address"
         value={email}
@@ -42,9 +46,10 @@ export function SignIn() {
   );
 }
 
-export function Verify({ email }: { email: string }) {
+export function Verify({ email, ticket: first }: { email: string; ticket: string }) {
   const { back, signIn } = useSession();
   const [code, setCode] = useState("");
+  const [ticket, setTicket] = useState(first);
   const [inbox, setInbox] = useState<string | null>(null);
   const cmd = useCommand();
   async function verify() {
@@ -53,10 +58,13 @@ export function Verify({ email }: { email: string }) {
   }
   async function resend() {
     const r = await cmd.run("resend", () => api.requestCode(email));
-    if (r) setInbox(null);
+    if (r) {
+      setInbox(null);
+      setTicket(r.demo_ticket ?? "");
+    }
   }
   async function openInbox() {
-    const r = await cmd.run("inbox", () => api.demoMailbox(email));
+    const r = await cmd.run("inbox", () => api.demoMailbox(email, ticket));
     if (r) setInbox(r.message ? r.message.body : "No message for this address yet.");
   }
   const locked = cmd.error instanceof ApiError && cmd.error.code === "INVALID_OR_EXPIRED_CODE";

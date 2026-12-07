@@ -18,16 +18,17 @@ from axiom.execution import decisions
 
 
 def sign_in(c: TestClient, email: str) -> dict[str, str]:
-    c.post("/v1/auth/request-code", json={"email": email})
-    body = c.get("/v1/dev/mailbox", params={"email": email}).json()["message"]["body"]
+    r0 = c.post("/v1/auth/request-code", json={"email": email})
+    assert r0.status_code == 200
+    body = c.get("/v1/dev/mailbox", params={"email": email, "ticket": r0.json()["demo_ticket"]}).json()["message"]["body"]
     code = re.search(r"\b(\d{6})\b", body).group(1)
     tok = c.post("/v1/auth/verify", json={"email": email, "code": code}).json()["token"]
     return {"Authorization": f"Bearer {tok}"}
 
 
 def new_user(svc: FoldmarkService, email: str) -> str:
-    svc.store.request_code(email)
-    code = re.search(r"\b(\d{6})\b", svc.store.mailbox_latest(email)["body"]).group(1)
+    ticket = svc.store.request_code(email)
+    code = re.search(r"\b(\d{6})\b", svc.store.mailbox_latest(email, ticket)["body"]).group(1)
     _, user, _ = svc.store.verify_code(email, code)
     svc.start_sample(user)
     return user

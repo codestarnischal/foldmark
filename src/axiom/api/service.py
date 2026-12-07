@@ -150,9 +150,12 @@ class FoldmarkService:
 
     # -- auth ----------------------------------------------------------------------------------
     def request_code(self, email: str) -> dict[str, Any]:
-        self.store.request_code(email)
-        return {"status": "CODE_SENT_IF_ALLOWED",
-                "delivery": "local demo mailbox" if self.settings.mailbox == "local" else "none"}
+        ticket = self.store.request_code(email)
+        out = {"status": "CODE_SENT_IF_ALLOWED",
+               "delivery": "local demo mailbox" if self.settings.mailbox == "local" else "none"}
+        if ticket is not None:
+            out["demo_ticket"] = ticket  # opens this request's message in the demo inbox
+        return out
 
     def verify_code(self, email: str, code: str) -> dict[str, Any]:
         token, user, created = self.store.verify_code(email, code)

@@ -1,0 +1,14 @@
+.git
+.venv
+**/__pycache__
+**/node_modules
+apps/mobile/dist
+apps/mobile/.expo
+apps/mobile/e2e-shots
+var
+data
+artifacts
+*.sqlite
+*.sqlite-*
+.env
+.env.*

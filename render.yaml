@@ -1,0 +1,12 @@
+# Render Blueprint for the Foldmark public demo (free plan). Approved by the operator for a hosted
+# demo on 2026-12-07. SYNTHETIC data and simulated money only; there is no broker or live route.
+services:
+  - type: web
+    name: foldmark-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /v1/health
+    autoDeploy: true
+    envVars:
+      - key: FOLDMARK_PUBLIC_DEMO
+        value: "1"

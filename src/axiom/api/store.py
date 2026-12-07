@@ -77,6 +77,9 @@ class ProductStore:
         self.conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.executescript(DDL)
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(mailbox)")}
+        if "ticket_digest" not in cols:  # databases created before inbox tickets
+            self.conn.execute("ALTER TABLE mailbox ADD COLUMN ticket_digest TEXT")
         self.code_ttl, self.max_attempts, self.max_sends = code_ttl, max_attempts, max_sends_per_hour
         self.session_ttl, self.mailbox = session_ttl, mailbox
         self.clock = clock
@@ -103,8 +106,12 @@ class ProductStore:
         return hmac.new(self._secret, f"{code_id}:{email}:{code}".encode(), hashlib.sha256).hexdigest()
 
     # -- email codes ---------------------------------------------------------------------------
-    def request_code(self, email: str) -> None:
-        """Issue a code. The response never reveals whether an account exists."""
+    def request_code(self, email: str) -> str | None:
+        """Issue a code. The response never reveals whether an account exists.
+
+        With the local demo mailbox, returns a random ticket: the demo inbox shows a message only
+        to a caller presenting the ticket of the request that produced it, so knowing someone's
+        email address is not enough to read their code."""
         e = normalize_email(email)
         now = self.clock()
         with self._tx() as c:
@@ -118,10 +125,14 @@ class ProductStore:
             c.execute("INSERT INTO login_codes VALUES (?,?,?,?,?,0,0)",
                       (code_id, e, self._verifier(code_id, e, code), _iso(now),
                        _iso(now + timedelta(seconds=self.code_ttl))))
-            if self.mailbox == "local":
-                c.execute("INSERT INTO mailbox (email, subject, body, created_at) VALUES (?,?,?,?)",
-                          (e, "Your Foldmark code", f"Your Foldmark sign-in code is {code}. "
-                           f"It expires in {self.code_ttl // 60} minutes.", _iso(now)))
+            if self.mailbox != "local":
+                return None
+            ticket = secrets.token_urlsafe(18)
+            c.execute("INSERT INTO mailbox (email, subject, body, created_at, ticket_digest) VALUES (?,?,?,?,?)",
+                      (e, "Your Foldmark code", f"Your Foldmark sign-in code is {code}. "
+                       f"It expires in {self.code_ttl // 60} minutes.", _iso(now),
+                       hashlib.sha256(ticket.encode()).hexdigest()))
+            return ticket
 
     def verify_code(self, email: str, code: str) -> tuple[str, str, bool]:
         """Return (session_token, user_id, created_new_user). Single use; bounded attempts.
@@ -176,11 +187,12 @@ class ProductStore:
         row = self.conn.execute("SELECT email FROM users WHERE user_id=?", (user_id,)).fetchone()
         return str(row[0]) if row else ""
 
-    def mailbox_latest(self, email: str) -> dict[str, str] | None:
+    def mailbox_latest(self, email: str, ticket: str) -> dict[str, str] | None:
         if self.mailbox != "local":
             return None
-        row = self.conn.execute("SELECT subject, body, created_at FROM mailbox WHERE email=? "
-                                "ORDER BY message_id DESC LIMIT 1", (normalize_email(email),)).fetchone()
+        digest = hashlib.sha256(ticket.encode()).hexdigest()
+        row = self.conn.execute("SELECT subject, body, created_at FROM mailbox WHERE email=? AND ticket_digest=? "
+                                "ORDER BY message_id DESC LIMIT 1", (normalize_email(email), digest)).fetchone()
         return None if row is None else {"subject": row[0], "body": row[1], "created_at": row[2]}
 
     # -- rule drafts (never change account state) ----------------------------------------------

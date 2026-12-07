@@ -24,6 +24,10 @@ class Settings:
     worker_tick_seconds: float = 1.0
     chain_check_seconds: float = 30.0
     web_dir: Path | None = None  # built web client served at "/" (same origin as the API)
+    # Public demo hosting (FOLDMARK_PUBLIC_DEMO=1): the only setting under which `axiom serve`
+    # binds a non-loopback address. Still environment=demo: SYNTHETIC data, simulated money,
+    # the demo mailbox, no broker. Approved by the operator for a hosted demo only.
+    public_demo: bool = False
 
     @property
     def product_db(self) -> Path:
@@ -60,6 +64,7 @@ class Settings:
             mailbox=os.environ.get("FOLDMARK_MAILBOX", "local"),
             worker=os.environ.get("FOLDMARK_WORKER", "1") != "0",
             web_dir=_web_dir(),
+            public_demo=os.environ.get("FOLDMARK_PUBLIC_DEMO", "0") == "1",
         )
         s.validate()
         return s

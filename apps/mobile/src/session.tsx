@@ -6,7 +6,7 @@ import { Tab } from "./ui";
 
 export type Route =
   | { name: "signin" }
-  | { name: "verify"; email: string }
+  | { name: "verify"; email: string; ticket: string }
   | { name: "start" }
   | { name: "tabs" }
   | { name: "ruleApproval"; draft: DraftFacts }
