@@ -432,6 +432,33 @@ def _routing_capabilities(args: argparse.Namespace) -> int:
     return 0
 
 
+def _research_eap_synthetic(args: argparse.Namespace) -> int:
+    from axiom.alpha.eap_synthetic import REGIMES, run, waiting_test
+    from axiom.alpha.execution_aware import COMPONENTS
+
+    ablations = tuple(frozenset({c}) for c in COMPONENTS) if args.ablations else ()
+    print(
+        "EXP-0004 synthetic behaviour checks (SYNTHETIC: known-answer markets, not market "
+        "evidence; the real-data run is blocked on licensed OHLC and quote data)"
+    )
+    for name, regime in REGIMES.items():
+        res = run(regime, forecast=args.forecast, ablations=ablations, seed=args.seed)
+        print(f"\n{name} (forecast={args.forecast}, seed={args.seed})")
+        for key, r in res.items():
+            sm = r.summary()
+            shares = ", ".join(f"{a} {v:.1%}" for a, v in sm.shares.items() if v)
+            print(
+                f"  {key:<26} n={sm.decisions:<5} mean {sm.mean_bps:7.2f} bps "
+                f"[{sm.ci_lo_bps:6.2f}, {sm.ci_hi_bps:6.2f}]  {shares}"
+            )
+        w = waiting_test(res)
+        print(
+            f"  waiting test (limit_always - market, paired): {w['mean_bps']:.2f} bps "
+            f"+/- {w['se_bps']:.2f} (n={w['pairs']})"
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="axiom", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -499,6 +526,13 @@ def main(argv: list[str] | None = None) -> int:
     r.set_defaults(fn=_routing_drill)
     r = rs.add_parser("capabilities", help="print the broker capability matrix")
     r.set_defaults(fn=_routing_capabilities)
+    s = sub.add_parser("research", help="research checks that need no real data")
+    rs2 = s.add_subparsers(dest="research_cmd", required=True)
+    r = rs2.add_parser("eap-synthetic", help="EXP-0004 execution-aware policy on synthetic markets")
+    r.add_argument("--forecast", choices=["oracle", "estimated"], default="estimated")
+    r.add_argument("--seed", type=int, default=11)
+    r.add_argument("--ablations", action="store_true", help="also run every one-component ablation")
+    r.set_defaults(fn=_research_eap_synthetic)
     s = sub.add_parser("serve", help="run the local Practice API on loopback (demo, SYNTHETIC)")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))

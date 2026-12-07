@@ -324,3 +324,40 @@ app at `/` next to the API, so the browser app needs no API address.
 
 **Not done (E3 stays partial):** forecast-driven allocation and cross-asset dependence. Both wait
 for a model that passes preregistered validation on licensed data.
+
+## 2026-12-07: EXP-0004 preregistered (execution-aware decisions); real-data run blocked
+
+**What.** A transparent score for HOLD, BUY_NOW, BUY_WAIT (limit 0.75σ below the close, open 3
+sessions), TRIM and EXIT by the incremental value of the filled outcome relative to holding, as
+13 named components that can each be switched off (`src/axiom/alpha/execution_aware.py`). Limit
+fill probability, fill time, entry discount and fill-conditional selection are estimated
+walk-forward from past windows whose outcome was complete before the decision (purged); a touch
+is not a fill (the low must trade through by 2 bps).
+
+**Preregistration.** `research/preregistrations/EXP-0004.yaml`: hypotheses H4a (beats the
+strongest simple baseline), H4b (delayed entries survive slippage) and H4c (is waiting
+systematically better or worse), explicit nulls, a fixed 20-ETF CAD/USD universe, pre-test
+2012–2019, test 2020–2024, one-access holdout 2025-01..2026-11, date-clustered bootstrap, Holm
+corrections, 24 configurations added to the search budget, robustness list, and a frozen-forecast
+prospective protocol. Literature (15 references, web-verified to abstract level) and the closest
+prior work with exact differences are recorded in the file; novelty is not claimed.
+
+**Synthetic behaviour checks (not market evidence).** `uv run axiom research eap-synthetic`,
+seed 11, 1,079 non-overlapping 10-session decisions per regime, estimated forecasts:
+
+| Regime | EAP | market | limit_always | waiting test (limit − market) |
+|---|---|---|---|---|
+| martingale | 0.03 bps, abstains 100% | −1.33 | −1.04 | −0.14 ± 0.81 |
+| drift | 7.09, buys now 100% | 7.09 | 2.85 | −4.24 ± 0.74 |
+| mean reversion | 3.09, waits 100% | 2.14 | 3.09 | +0.95 ± 0.46 |
+| momentum | 3.42, buys now 95% | 3.71 | −1.49 | −5.20 ± 0.92 |
+
+The policy recovers each known answer. With oracle forecasts on momentum, switching off the
+selection term makes it wait and lose (−1.49 vs. 3.71 bps): adverse selection is the component
+that stops naive patience. In momentum with estimated forecasts EAP is slightly behind the market
+baseline (3.42 vs 3.71) because the uncertainty haircut makes it abstain on 5% of decisions;
+that is the price of the conservative penalty and is reported, not tuned away.
+
+**Blocked.** Real evaluation needs licensed daily OHLC, closing quotes, volume, dividends and
+splits for the universe, point-in-time and including delisted funds (operator: provider choice
+and contract). Nothing in this entry is evidence of a market edge.

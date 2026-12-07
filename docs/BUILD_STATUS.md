@@ -14,7 +14,7 @@ tested against a contract double, and kept off by a hard default. The Render dem
 | Gate | Status | Evidence | Blocked on (party / credential) |
 |---|---|---|---|
 | G0 Repository baseline | **met** | Section G0 below | none |
-| G1 Engine and evidence | in progress: data plane and order routing done | `tests/unit/test_dataplane.py` (17), `axiom dataplane`; `tests/unit/test_routing.py` (44), `axiom routing drill` (29/29) | Licensed equity/ETF prices (operator: provider contract and key); broker sandbox (operator: SnapTrade partner keys) |
+| G1 Engine and evidence | in progress: data plane, order routing and EXP-0004 preregistration done; real-data evaluation blocked | `tests/unit/test_dataplane.py` (17), `axiom dataplane`; `tests/unit/test_routing.py` (44), `axiom routing drill` (29/29); `tests/unit/test_execution_aware.py` (13), `axiom research eap-synthetic` | Licensed equity/ETF prices (operator: provider contract and key); broker sandbox (operator: SnapTrade partner keys) |
 | G2 Ask and interface | not started | | |
 | G3 Cloud and security | in progress (security controls on loopback) | `tests/unit/test_security.py` | |
 | G4 Live shadow | not started | | |
@@ -45,6 +45,16 @@ tested against a contract double, and kept off by a hard default. The Render dem
   independent default-off layers. `uv run axiom routing drill`: 29/29 scenarios pass against the
   contract broker double (offline). Contract and capability matrix: `docs/BROKER_CONTRACT.md`.
   Not wired to the hosted API yet (Practice there still uses the E1 simulator).
+- **2026-12-07 G1c.** First research hypothesis preregistered as EXP-0004
+  (`research/preregistrations/EXP-0004.yaml`): execution-aware hold / wait / buy / trim / exit
+  scored by the incremental value of the filled outcome, 13 separately ablatable components,
+  explicit nulls, fixed universe and periods, Holm corrections, prospective frozen-forecast
+  protocol. Literature verified by web search (15 references; closest prior methods and exact
+  differences recorded; novelty not claimed). `uv run axiom research eap-synthetic` reproduces
+  the known answers of four synthetic regimes (abstain under a martingale, buy now under drift,
+  wait under mean reversion, avoid adversely selected waiting under momentum);
+  `tests/unit/test_execution_aware.py` (13). The real-data run is **blocked** on licensed daily
+  OHLC + quote data (operator). Synthetic results are behaviour checks, not market evidence.
 
 ## G0 Repository baseline
 
@@ -81,6 +91,7 @@ here describes the proxy, not the remote service.
 | `src/axiom/api/` | FastAPI service: email-code auth, portfolio, deterministic chat, rules, proposals, orders, journal, pause, forecasts, background worker, static web client |
 | `src/axiom/security/` | New: loopback hybrid-TLS checks, ML-DSA-65 receipts and ledger checkpoints, AES-256-GCM envelope encryption |
 | `src/axiom/dataplane/` | New (G1a): canonical point-in-time event store, views, coverage, Bank of Canada FX adapter |
+| `src/axiom/alpha/` | New (G1c): EXP-0004 execution-aware action values and synthetic known-answer markets |
 | `src/axiom/routing/` | New (G1b): tenant modes, deployment and operator gates, risk service, approvals, outbox and order ledger, broker contract double, shadow runner, drill |
 | `apps/mobile/` | Expo / React Native client; web build served by the API |
 | `tests/` | 204 tests before this brief (unit, integration, acceptance); `tests/fixtures/synthetic_market_v1` |

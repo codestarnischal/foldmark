@@ -1,0 +1,159 @@
+# PREREGISTRATION — committed before any evaluation on real data.
+# Real-data evaluation is BLOCKED: no licensed daily OHLC + quote + volume + corporate-action data
+# for the universe below is available to this project yet. Only synthetic behaviour checks have
+# been run (tests/unit/test_execution_aware.py; `axiom research eap-synthetic`).
+id: EXP-0004
+title: Execution-aware hold / wait / buy / trim / exit decisions scored by the filled outcome
+kind: execution_aware   # not yet runnable by experiments/runner.py (no real data); by design
+author: AXIOM quant-research agent (Claude), for the project owner
+created_at_utc: "2026-12-07T19:30:00Z"
+status: preregistered_blocked_on_data
+
+hypothesis: >
+  H4a (primary): For a CAD-based long-only account choosing, for each instrument and decision
+  date, among HOLD, BUY_NOW (marketable order at the next eligible event), BUY_WAIT (a limit order
+  0.75 sigma below the decision-time close, open 3 sessions), TRIM (sell half) and EXIT, the
+  execution-aware policy EAP (src/axiom/alpha/execution_aware.py: argmax of the sum of drift,
+  uncertainty haircut, fill probability, fill timing, fill-conditional selection, entry discount,
+  spread, fees, FX, impact, cash carry, settlement and variance components, with HOLD unless an
+  action beats it) has a higher mean realized incremental value per decision than the strongest
+  simple baseline, in the test period.
+  H4b (waiting): On the decisions where EAP chooses BUY_WAIT, the realized value of the limit
+  order (including the zero outcome when it does not fill) exceeds that of BUY_NOW on the same
+  decisions, after realistic spread, trade-through fill rules and adverse selection.
+  H4c (descriptive, two-sided): Across all buy decisions with positive forecast drift, the naive
+  rule "always use the limit" differs from "always use a market order" (is waiting systematically
+  preferable, or systematically worse?).
+null_hypotheses: >
+  H0a: E[EAP - best baseline] <= 0. H0b: E[BUY_WAIT - BUY_NOW | EAP chose BUY_WAIT] <= 0, i.e.
+  delayed opportunities do not survive realistic slippage. H0c: no difference between always-limit
+  and always-market. Failing to reject H0a means the strongest reproducible baseline is kept and
+  EAP is recorded as a negative result; it is not re-tuned on the test or holdout periods.
+economic_rationale: >
+  A retail investor's realized return depends on the price actually paid, whether the order
+  fills, and what the price does after a passive order fills. Limit orders save the spread but
+  are adversely selected (fills are more likely when the price is falling); market orders pay the
+  spread but capture drift immediately. With small forecast edges, the execution choice and the
+  option to abstain can be worth as much as the forecast. The synthetic checks show the scoring
+  rule recovers the right choice when the answer is known (martingale: abstain; drift: buy now;
+  mean reversion: wait; momentum: buy now because waiting is adversely selected). Whether real
+  ETF prices behave more like any of these is the empirical question.
+
+literature:   # verified by web search 2026-12-07 (abstracts and bibliographic records; full texts not reviewed)
+  - {ref: "Perold (1988) J. Portfolio Management 14(3):4-9, The implementation shortfall: paper versus reality", role: "paper vs. filled portfolio; opportunity cost of unfilled trades", verification: secondary}
+  - {ref: "Almgren & Chriss (2000/2001) J. Risk 3(2):5-39, Optimal execution of portfolio transactions", doi: "10.21314/JOR.2001.041", role: "impact vs. risk execution frontier for a decided trade", verification: verified}
+  - {ref: "Garleanu & Pedersen (2013) J. Finance 68(6):2309-2340, Dynamic trading with predictable returns and transaction costs", doi: "10.1111/jofi.12080", role: "cost-aware partial trading toward an aim portfolio", verification: verified}
+  - {ref: "Lehalle & Neuman (2019) Finance & Stochastics 23(2):275-311, Incorporating signals into optimal trading", doi: "10.1007/s00780-019-00382-7", role: "short-term signals inside optimal execution", verification: verified}
+  - {ref: "Lo, MacKinlay & Zhang (2002) JFE 65(1):31-71, Econometric models of limit-order executions", doi: "10.1016/S0304-405X(02)00134-4", role: "fill times depend on the limit price; hypothetical fills from first-passage or trade data are poor proxies", verification: verified}
+  - {ref: "Handa & Schwartz (1996) J. Finance 51(5):1835-1861, Limit order trading", doi: "10.2307/2329540", role: "limit vs. market order returns, non-execution cost", verification: verified}
+  - {ref: "Harris & Hasbrouck (1996) JFQA 31(2):213-231, Market vs. limit orders: the SuperDOT evidence", role: "order submission strategy performance", verification: verified}
+  - {ref: "Linnainmaa (2010) J. Finance 65(4):1473-1506, Do limit orders alter inferences about investor performance and behavior?", doi: "10.1111/j.1540-6261.2010.01576.x", role: "adverse selection of retail limit orders", verification: verified}
+  - {ref: "Cont & Kukanov (2017) Quantitative Finance 17(1):21-39, Optimal order placement in limit order markets", role: "optimal split between limit and market orders under execution risk", verification: verified}
+  - {ref: "Guilbaud & Pham (2013) Quantitative Finance 13(1):79-94, Optimal high-frequency trading with limit and market orders", role: "control problem mixing limit and market orders", verification: verified}
+  - {ref: "Novy-Marx & Velikov (2016) RFS 29(1):104-147, A taxonomy of anomalies and their trading costs", role: "buy/hold spread as the most effective simple cost mitigation (baseline 'band')", verification: verified}
+  - {ref: "Frazzini, Israel & Moskowitz (2018) Trading costs, SSRN 3229719", role: "live-trade implementation shortfall; impact dominates for an institution", verification: secondary}
+  - {ref: "Constantinides (1979) JFQA 14(2):443-450, suboptimality of dollar-cost averaging", role: "committing to delayed entry is dominated under a positive premium", verification: verified}
+  - {ref: "Dudik, Langford & Li (2011) ICML, Doubly robust policy evaluation and learning", role: "off-policy evaluation for the prospective phase", verification: verified}
+  - {ref: "Geifman & El-Yaniv (2017) NeurIPS, Selective classification for deep neural networks", role: "abstention at a chosen risk (selective forecasting)", verification: verified}
+
+closest_prior_and_differences: >
+  Optimal-execution models (Almgren-Chriss; Lehalle-Neuman; Guilbaud-Pham; Cont-Kukanov) take
+  the decision to trade as given and optimise how to trade it, usually intraday and for
+  institutional size. Garleanu-Pedersen decide how much to trade given costs but assume every
+  order fills at a modelled cost. The limit-order literature (Lo-MacKinlay-Zhang, Handa-Schwartz,
+  Harris-Hasbrouck, Linnainmaa) measures fill probability, non-execution cost and adverse
+  selection but does not use them to choose between holding, entering now, entering passively or
+  exiting inside a cash- and risk-constrained retail allocation. EXP-0004 differs in combining
+  these terms into one transparent score per discrete retail action, with abstention as the
+  default and each term separately ablatable, at daily frequency, with fill-conditional selection
+  estimated walk-forward from the account's own instruments. Novelty is NOT claimed: the search
+  was limited to web search and abstracts, and practitioner work may already do this.
+
+data:   # required; none is licensed yet (operator decision and contract)
+  prices: daily open, high, low, close, volume, closing bid and ask, dividends and splits, per instrument, point-in-time, including instruments delisted during the period
+  fx: Bank of Canada USD/CAD daily average (available, REAL-HISTORICAL) plus the account's broker conversion spread
+  calendars: TSX and NYSE session calendars (holidays, half days)
+  provider: to be chosen by the operator; display, storage and research rights required
+universe: >
+  12 CAD-listed broad ETFs and 8 USD-listed ETFs, fixed now: XIU, XIC, ZCN, VCN, XEF, XEC, XAW,
+  ZAG, XBB, VFV, ZSP, XUS (TSX); SPY, IVV, VTI, QQQ, IWM, EFA, EEM, AGG (NYSE Arca / Nasdaq).
+  Instruments enter on their first date with 1,250 sessions of history (no look-ahead listing).
+
+fixed_parameters:   # chosen a priori; not tuned on any real data
+  horizon_sessions: 10
+  wait_depth_sigma: 0.75
+  wait_window_sessions: 3
+  gamma: 2.0
+  uncertainty_haircut_se: 1.0
+  exit_cost_share: 1.0
+  threshold: 0.0
+  trim_fraction: 0.5
+  max_weight: 0.25
+  min_fill_samples: 100
+  fill_lookback_sessions: 1000
+  trade_through: 0.0002
+  forecast: "EXP-0003 F1 location: expanding mean of daily log returns (base currency), with its standard error"
+  sigma: "EWMA lambda 0.94 of daily base-currency log returns"
+execution_simulation:
+  market_order: "fills at the next session's open plus the closing quoted half-spread of the decision date (never the decision's own close)"
+  limit_order: "fills in session u only if low_u <= limit x (1 - trade_through), at min(limit, open_u)"
+  settlement: "T+2 before 2024-05-27 (TSX) / 2024-05-28 (US), T+1 after; sale proceeds fund buys only once settled"
+  dividends: "credited on the pay date to the holder of record; splits adjust quantity"
+costs:
+  spread: "closing quoted half-spread; Corwin-Schultz high-low estimate only as a flagged fallback"
+  commission_primary_bps: 0
+  commission_sensitivity: "CAD 4.95 per order on CAD 2,000 and CAD 20,000 accounts"
+  fx_conversion_primary: 0.015
+  fx_conversion_sensitivity: 0.002
+  impact: "0.1 x sigma x sqrt(order value / ADV value); 0 for the CAD 2,000 account sizes in practice"
+  cash_rate: "Bank of Canada overnight target minus 0.5%, floored at 0"
+
+baselines:   # same forecasts, same decision dates, same feasibility checks
+  - hold: never trade
+  - market: BUY_NOW when forecast drift over the horizon exceeds the round-trip spread and fees
+  - band: as market with twice the hurdle (buy/hold spread; Novy-Marx & Velikov)
+  - limit_always: BUY_WAIT whenever forecast drift is positive (naive patience)
+  - eap_ablations: EAP with each component switched off in turn (13 variants)
+strongest_baseline_rule: "the baseline (excluding ablations) with the highest mean in the pre_test period; fixed before the test period is read"
+
+periods:
+  pre_test: ["2012-01-01", "2019-12-31"]
+  test: ["2020-01-01", "2024-12-31"]
+  holdout: ["2025-01-01", "2026-11-30"]
+holdout_policy: >
+  One recorded access, after the test-period decision, via experiments/runner.py and
+  research/holdout_ledger.jsonl. Re-runs are labelled HOLDOUT_REUSED and are not confirmatory.
+validation:
+  scheme: "chronological walk-forward; every estimate at decision t uses only windows whose 10-session outcome completed by t (purged); no parameter is fitted on test or holdout data"
+  decisions: "per instrument every 10 sessions (non-overlapping outcomes); entry decisions from zero weight and holding decisions from the target weight are reported separately"
+statistics:
+  metric: "mean realized incremental value per decision, bps of portfolio, relative to HOLD"
+  uncertainty: "date-clustered bootstrap (decisions on the same date resampled together), 10,000 resamples, seed 20261207"
+  alpha_level: 0.05
+  multiple_testing: "Holm across H4a and H4b; Holm across the 13 ablation contrasts; H4c reported with a two-sided interval and no promotion consequence"
+  search_budget_addition: "1 primary policy, 4 baselines, 13 ablations, 6 sensitivity variants = 24 configurations"
+robustness_required:   # all reported; none can replace the primary after the fact
+  - wider spreads (x2)
+  - thinner liquidity (trade_through 10 bps)
+  - delayed entry (market order one session later)
+  - missing data (drop 5% of sessions at random, seed fixed)
+  - regime split (2020 crash, 2022 rate shock, other) and calibration drift of the value estimate (realized vs. predicted slope by year)
+  - surviving-universe check (results with and without instruments that delisted)
+reported:
+  - sample sizes; confidence intervals; results by regime; net returns; drawdown; turnover; calibration of predicted vs. realized values; cash opportunity cost; action shares; every failure
+
+acceptance_criteria:
+  A1: "H0a rejected in the test period at Holm-adjusted 0.05"
+  A2: "EAP minus strongest baseline > 0 in the holdout"
+  A3: "every retained component's ablation lowers the test-period mean (Holm 0.05); components that fail are removed and the reduced policy is re-registered as a new experiment, not re-scored here"
+  A4: "realized-vs-predicted value slope in the test period between 0.5 and 1.5"
+decision_rule: >
+  Promote EAP to prospective shadow evaluation only if A1, A2 and A4 pass; otherwise keep the
+  strongest baseline and record EXP-0004 as a negative or inconclusive result. Promotion to any
+  user-facing recommendation needs the prospective evidence below; no live order authority
+  follows from any result.
+prospective_shadow:
+  protocol: "each decision's action values and components are written append-only and hashed before the outcome window opens (frozen forward predictions); outcomes are filled in only after the horizon"
+  minimum: "6 months and 200 decisions before any evaluation; doubly robust off-policy evaluation for actions not taken"
+
+amendments: []
