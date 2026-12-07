@@ -25,7 +25,7 @@ def client(tmp_path):
 def sign_in(c: TestClient, email: str) -> dict[str, str]:
     r0 = c.post("/v1/auth/request-code", json={"email": email})
     assert r0.status_code == 200
-    body = c.get("/v1/dev/mailbox", params={"email": email, "ticket": r0.json()["demo_ticket"]}).json()["message"]["body"]
+    body = c.post("/v1/dev/mailbox", json={"email": email, "ticket": r0.json()["demo_ticket"]}).json()["message"]["body"]
     code = re.search(r"\b(\d{6})\b", body).group(1)
     r = c.post("/v1/auth/verify", json={"email": email, "code": code})
     assert r.status_code == 200, r.text
@@ -314,7 +314,7 @@ def test_unknown_and_known_emails_get_identical_responses(client):
 def test_demo_inbox_needs_the_requests_own_ticket(client):
     t1 = client.post("/v1/auth/request-code", json={"email": "victim@example.com"}).json()["demo_ticket"]
     t2 = client.post("/v1/auth/request-code", json={"email": "attacker@example.com"}).json()["demo_ticket"]
-    box = lambda e, t: client.get("/v1/dev/mailbox", params={"email": e, "ticket": t}).json()["message"]  # noqa: E731
+    box = lambda e, t: client.post("/v1/dev/mailbox", json={"email": e, "ticket": t}).json()["message"]  # noqa: E731
     assert box("victim@example.com", "") is None  # knowing the address is not enough
     assert box("victim@example.com", t2) is None  # nor is another request's ticket
     assert "code" in box("victim@example.com", t1)["body"]

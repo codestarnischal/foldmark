@@ -108,8 +108,8 @@ class _Api:
         r = self.client.post("/v1/auth/request-code", json={"email": email})
         if r.status_code != 200:
             raise RuntimeError(f"request-code {r.status_code}: {r.text[:200]}")
-        msg = self.client.get(
-            "/v1/dev/mailbox", params={"email": email, "ticket": r.json()["demo_ticket"]}
+        msg = self.client.post(
+            "/v1/dev/mailbox", json={"email": email, "ticket": r.json()["demo_ticket"]}
         )
         m = re.search(r"\b(\d{6})\b", msg.json()["message"]["body"])
         if m is None:

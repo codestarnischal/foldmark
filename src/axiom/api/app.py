@@ -11,6 +11,8 @@ the API share one local origin.
 
 # No ``from __future__ import annotations`` here: FastAPI must resolve the ``User`` dependency alias,
 # which is local to create_app, from real annotation objects rather than strings.
+import logging
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
@@ -20,7 +22,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
+from axiom.api import logs
 from axiom.api.config import Settings
 from axiom.api.llm import LLMBoundary
 from axiom.api.service import (
@@ -44,6 +49,11 @@ class EmailBody(BaseModel):
 class VerifyBody(BaseModel):
     email: str = Field(max_length=320)
     code: str = Field(max_length=12)
+
+
+class MailboxBody(BaseModel):
+    email: str = Field(max_length=320)
+    ticket: str = Field(default="", max_length=128)
 
 
 class AskBody(BaseModel):
@@ -102,6 +112,22 @@ def create_app(settings: Settings | None = None, llm: LLMBoundary | None = None)
     # The Expo web client runs on a different localhost port during development.
     app.add_middleware(CORSMiddleware, allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
                        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+    access = logging.getLogger("foldmark.access")
+
+    @app.middleware("http")
+    async def _cache_and_access_log(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        # Private API responses are never stored by a browser or a shared cache (CloudFront);
+        # hashed web bundles are. The access line has no query string and no body (axiom.api.logs).
+        started = time.perf_counter()
+        response = await call_next(request)
+        path = request.url.path
+        response.headers["Cache-Control"] = logs.cache_control(path, response.status_code)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        ms = round((time.perf_counter() - started) * 1000, 1)
+        access.info("%s %s %d %.1fms", request.method, path, response.status_code, ms,
+                    extra={"method": request.method, "path": path, "status": response.status_code, "ms": ms})
+        return response
 
     @app.exception_handler(ServiceError)
     async def _svc_err(_: Request, e: ServiceError) -> JSONResponse:
@@ -156,11 +182,12 @@ def create_app(settings: Settings | None = None, llm: LLMBoundary | None = None)
 
     if settings.mailbox == "local" and settings.environment == "demo":
 
-        @app.get("/v1/dev/mailbox")
-        def mailbox(email: str, ticket: str = "") -> dict[str, Any]:
+        @app.post("/v1/dev/mailbox")
+        def mailbox(body: MailboxBody) -> dict[str, Any]:
             """Demo-only inbox (refused outside environment=demo by Settings.validate). Shows a
-            message only with the ticket returned by the request that produced it."""
-            msg = run(lambda: svc.store.mailbox_latest(email, ticket)) if ticket else None
+            message only with the ticket returned by the request that produced it. The ticket
+            travels in the body, never the URL, so no access log, proxy or CDN log records it."""
+            msg = run(lambda: svc.store.mailbox_latest(body.email, body.ticket)) if body.ticket else None
             return {"message": msg, "warning": "demo mailbox"}
 
     # -- Practice account ------------------------------------------------------------------------

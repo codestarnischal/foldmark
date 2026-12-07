@@ -298,9 +298,10 @@ def _explain(args: argparse.Namespace) -> int:
 
 
 def _serve(args: argparse.Namespace) -> int:
-    """Run the local Practice API (SYNTHETIC fixture, simulated money). Loopback only."""
+    """Run the Practice API (SYNTHETIC fixture, simulated money). Loopback unless a public demo."""
     import uvicorn
 
+    from axiom.api import logs
     from axiom.api.app import create_app
     from axiom.api.config import Settings
 
@@ -317,8 +318,27 @@ def _serve(args: argparse.Namespace) -> int:
         print(
             "PUBLIC DEMO: SYNTHETIC data, simulated money, demo sign-in; no broker, no live trading"
         )
-    print(f"Foldmark Practice API on http://{args.host}:{args.port} (data: {settings.data_dir})")
-    uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
+    # Redacted, query-free access lines replace uvicorn's own access log (axiom.api.logs).
+    logs.configure(json_lines=os.environ.get("FOLDMARK_LOG_FORMAT", "text") == "json")
+    keyfile = certfile = None
+    if args.tls_self_signed:
+        from axiom.security.workload_tls import ephemeral_server_cert
+
+        key, cert = ephemeral_server_cert(Path(tempfile.mkdtemp(prefix="foldmark-tls-")))
+        keyfile, certfile = str(key), str(cert)
+    scheme = "https" if certfile else "http"
+    print(
+        f"Foldmark Practice API on {scheme}://{args.host}:{args.port} (data: {settings.data_dir})"
+    )
+    uvicorn.run(
+        create_app(settings),
+        host=args.host,
+        port=args.port,
+        log_level="info",
+        access_log=False,
+        ssl_keyfile=keyfile,
+        ssl_certfile=certfile,
+    )
     return 0
 
 
@@ -525,7 +545,9 @@ def _ops_keygen(args: argparse.Namespace) -> int:
     signer = LocalMLDSA65Signer()
     signer.save(key)
     reg.write_text(KeyRegistry.start(signer, datetime.now(UTC).isoformat()).to_json() + "\n")
-    print(f"ML-DSA-65 backup signing key written to {key} (mode 0600; keep it outside data directories)")
+    print(
+        f"ML-DSA-65 backup signing key written to {key} (mode 0600; keep it outside data directories)"
+    )
     print(f"key registry: {reg}; pinned root key id: {signer.key_id}")
     return 0
 
@@ -537,7 +559,9 @@ def _ops_backup(args: argparse.Namespace) -> int:
     from axiom.security.signing import LocalMLDSA65Signer
 
     try:
-        m = ops.backup(_data_dir(args), Path(args.out), LocalMLDSA65Signer.load(Path(args.signing_key)))
+        m = ops.backup(
+            _data_dir(args), Path(args.out), LocalMLDSA65Signer.load(Path(args.signing_key))
+        )
     except ops.OpsError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 1
@@ -552,8 +576,12 @@ def _ops_restore(args: argparse.Namespace) -> int:
     from axiom.security.signing import KeyRegistry
 
     try:
-        out = ops.restore(Path(args.backup), Path(args.data_dir),
-                          KeyRegistry.from_json(Path(args.registry).read_text()), args.pinned_root)
+        out = ops.restore(
+            Path(args.backup),
+            Path(args.data_dir),
+            KeyRegistry.from_json(Path(args.registry).read_text()),
+            args.pinned_root,
+        )
     except ops.OpsError as e:
         print(f"refused: {e}", file=sys.stderr)
         return 1
@@ -570,6 +598,30 @@ def _ops_restore_drill(args: argparse.Namespace) -> int:
     if args.json:
         Path(args.json).write_text(ops.drill_json(steps) + "\n")
     return 0 if all(s.passed for s in steps) else 1
+
+
+def _infra_check(args: argparse.Namespace) -> int:
+    """Static reference and policy checks on infra/terraform (no Terraform, no AWS account)."""
+    from axiom.infra import policy
+
+    root = Path(args.root) if args.root else repo_root() / "infra" / "terraform"
+    report = policy.run(root, Path(args.plan) if args.plan else None)
+    print(policy.render(report))
+    if args.json:
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json).write_text(report.as_json() + "\n")
+    return 0 if report.ok else 1
+
+
+def _worker(args: argparse.Namespace) -> int:
+    """A separate engine worker process. Refused in this build: see docs/CLOUD.md (R-ENG-1/2)."""
+    print(
+        "refused: a separate worker process needs the shared PostgreSQL store (R-ENG-1) and the "
+        "worker/API split (R-ENG-2), which this build does not have. The engine worker runs "
+        "inside `axiom serve` (FOLDMARK_WORKER=1) on a single task. See docs/CLOUD.md.",
+        file=sys.stderr,
+    )
+    return 2
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -688,7 +740,21 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("serve", help="run the local Practice API on loopback (demo, SYNTHETIC)")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))
+    s.add_argument(
+        "--tls-self-signed",
+        action="store_true",
+        help="serve HTTPS with a certificate generated at start (load balancer to task hop)",
+    )
     s.set_defaults(fn=_serve)
+    s = sub.add_parser("worker", help="separate engine worker process (refused: R-ENG-1/2)")
+    s.set_defaults(fn=_worker)
+    s = sub.add_parser("infra", help="infrastructure checks that need no Terraform or AWS account")
+    is_ = s.add_subparsers(dest="infra_cmd", required=True)
+    r = is_.add_parser("check", help="reference and policy checks on infra/terraform")
+    r.add_argument("--root", help="Terraform root (default: infra/terraform)")
+    r.add_argument("--plan", help="`terraform show -json` output to check as well")
+    r.add_argument("--json", help="write the report as JSON to this path")
+    r.set_defaults(fn=_infra_check)
     args = p.parse_args(argv)
     return int(args.fn(args))
 

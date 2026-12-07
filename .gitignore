@@ -28,3 +28,10 @@ var/
 apps/mobile/node_modules/
 apps/mobile/.expo/
 apps/mobile/dist/
+# Terraform working state: provider downloads, local state and saved plans never belong in git.
+# (.terraform.lock.hcl, written by `terraform init`, is meant to be committed.)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log

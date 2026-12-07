@@ -39,7 +39,7 @@ def client(tmp_path, monkeypatch):
 
 def sign_in(c: TestClient, email: str) -> dict[str, str]:
     r0 = c.post("/v1/auth/request-code", json={"email": email})
-    msg = c.get("/v1/dev/mailbox", params={"email": email, "ticket": r0.json()["demo_ticket"]}).json()
+    msg = c.post("/v1/dev/mailbox", json={"email": email, "ticket": r0.json()["demo_ticket"]}).json()
     code = re.search(r"\b(\d{6})\b", msg["message"]["body"]).group(1)
     return {"Authorization": f"Bearer {c.post('/v1/auth/verify', json={'email': email, 'code': code}).json()['token']}"}
 

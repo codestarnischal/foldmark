@@ -24,8 +24,8 @@ needs_hybrid = pytest.mark.skipif(
 def sign_in(c: TestClient, email: str) -> dict[str, str]:
     r0 = c.post("/v1/auth/request-code", json={"email": email})
     assert r0.status_code == 200, r0.text
-    body = c.get(
-        "/v1/dev/mailbox", params={"email": email, "ticket": r0.json()["demo_ticket"]}
+    body = c.post(
+        "/v1/dev/mailbox", json={"email": email, "ticket": r0.json()["demo_ticket"]}
     ).json()
     code = re.search(r"\b(\d{6})\b", body["message"]["body"]).group(1)
     r = c.post("/v1/auth/verify", json={"email": email, "code": code})
