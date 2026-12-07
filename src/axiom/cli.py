@@ -171,30 +171,47 @@ def _forecast(args: argparse.Namespace) -> int:
         store, js = fc.ForecastStore(db), JobStore(db)
         try:
             ran = done = 0
+
             def job(session: int) -> dict[str, int]:
                 return fc.record_session(eng, store, session)
 
             for s in range(through + 1):
-                out = run_once(js, f"forecast:{s}", "forecast", s, functools.partial(job, s), owner="cli")
+                out = run_once(
+                    js, f"forecast:{s}", "forecast", s, functools.partial(job, s), owner="cli"
+                )
                 ran += out.status == "DONE"
                 done += out.status == "ALREADY_DONE"
             problems = fc.verify(eng, store)
-            print(f"{fc.MODEL_ID} v{fc.MODEL_VERSION} on the SYNTHETIC fixture (illustrative; not validated)")
-            print(f"  sessions 0..{through}: {ran} jobs ran, {done} already done; store {store.counts()}")
+            print(
+                f"{fc.MODEL_ID} v{fc.MODEL_VERSION} on the SYNTHETIC fixture (illustrative; not validated)"
+            )
+            print(
+                f"  sessions 0..{through}: {ran} jobs ran, {done} already done; store {store.counts()}"
+            )
             for h in fc.HORIZONS:
                 c = fc.calibration(store, h, through)
                 n = c["scored"]
                 in80 = f"{c['in_80'] / n:.1%}" if n else "n/a"
                 in90 = f"{c['in_90'] / n:.1%}" if n else "n/a"
-                print(f"  h={h:>2}: scored {n}, no outcome {c['no_outcome']}, in 80% band {in80}, "
-                      f"in 90% band {in90}, mean pinball {c['mean_pinball']}")
+                print(
+                    f"  h={h:>2}: scored {n}, no outcome {c['no_outcome']}, in 80% band {in80}, "
+                    f"in 90% band {in90}, mean pinball {c['mean_pinball']}"
+                )
             if args.show is not None:
                 for r in store.forecasts(session=args.show):
                     q = r["quantiles"]
-                    print(f"  s{args.show} {r['instrument_id']:<13} h={r['horizon_sessions']:>2} mean {r['distribution']['mean']}"
-                          f" 80% [{q['0.10']}, {q['0.90']}] net {r['expected_net']} {r['forecast_id']}")
-            print("  verify: " + ("every record and score recomputes from the fixture" if not problems
-                                  else f"{len(problems)} problems: {problems[:5]}"))
+                    print(
+                        f"  s{args.show} {r['instrument_id']:<13} h={r['horizon_sessions']:>2} mean {r['distribution']['mean']}"
+                        f" 80% [{q['0.10']}, {q['0.90']}] net {r['expected_net']} {r['forecast_id']}"
+                    )
+            print(
+                "  verify: "
+                + (
+                    "every record and score recomputes from the fixture"
+                    if not problems
+                    else f"{len(problems)} problems: {problems[:5]}"
+                )
+            )
             if args.db:
                 print(f"  store kept at {db}")
             return 0 if not problems else 1
@@ -290,13 +307,96 @@ def _serve(args: argparse.Namespace) -> int:
     settings = Settings.from_env()
     settings.validate()
     if args.host not in ("127.0.0.1", "localhost", "::1") and not settings.public_demo:
-        print("refusing to bind a non-loopback address: this is a local demo service "
-              "(a hosted public demo sets FOLDMARK_PUBLIC_DEMO=1)", file=sys.stderr)
+        print(
+            "refusing to bind a non-loopback address: this is a local demo service "
+            "(a hosted public demo sets FOLDMARK_PUBLIC_DEMO=1)",
+            file=sys.stderr,
+        )
         return 2
     if settings.public_demo:
-        print("PUBLIC DEMO: SYNTHETIC data, simulated money, demo sign-in; no broker, no live trading")
+        print(
+            "PUBLIC DEMO: SYNTHETIC data, simulated money, demo sign-in; no broker, no live trading"
+        )
     print(f"Foldmark Practice API on http://{args.host}:{args.port} (data: {settings.data_dir})")
     uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
+    return 0
+
+
+def _dataplane(args: argparse.Namespace) -> int:
+    """Record/replay demo of the canonical data plane: the SYNTHETIC fixture plus the newest
+    recorded Bank of Canada FX snapshot (REAL, if present), or one live Valet request."""
+    import hashlib
+    from datetime import UTC, datetime, timedelta
+
+    from axiom.dataplane import views
+    from axiom.dataplane.events import EventKind, Origin
+    from axiom.dataplane.providers import boc_fx
+    from axiom.dataplane.providers import fixture as fixture_provider
+    from axiom.dataplane.store import EventStore
+    from axiom.execution.acceptance import FIXTURE_DIR
+
+    db = (
+        Path(args.db)
+        if args.db
+        else Path(tempfile.mkdtemp(prefix="axiom-dp-")) / "dataplane.sqlite"
+    )
+    store = EventStore(db)
+    fixture_events = fixture_provider.events(FIXTURE_DIR)
+    added = sum(r.inserted for r in store.extend(fixture_events))
+    print(f"fixture (SYNTHETIC): {len(fixture_events)} events, {added} new")
+    if args.live:
+        try:
+            text, at = boc_fx.fetch_live(start_date=args.live_start)
+        except Exception as exc:  # network refused, provider error: fail closed, report
+            print(f"Bank of Canada live request failed closed: {type(exc).__name__}: {exc}")
+            return 4
+        batch = boc_fx.parse(text, at, Origin.OBSERVED, "valet-live")
+    else:
+        try:
+            text, at, snap = boc_fx.load_recorded(raw_dir())
+        except FileNotFoundError:
+            print(
+                "no recorded Bank of Canada snapshot under data/raw (run `axiom ingest --only boc_fxusdcad`)"
+            )
+            batch = None
+        else:
+            batch = boc_fx.parse(text, at, Origin.RECORDED, f"valet:{snap[:12]}")
+    if batch is not None:
+        rep = boc_fx.ingest(store, batch)
+        origin = batch.events[0].origin.value if batch.events else "?"
+        print(
+            f"Bank of Canada FXUSDCAD ({origin}): {rep.stored} stored, {rep.unchanged} unchanged, "
+            f"{rep.revised} revised, {rep.skipped_missing} empty dates; {rep.first}..{rep.last}"
+        )
+        print(f"  {boc_fx.ATTRIBUTION}")
+        if batch.events:
+            last = batch.events[-1]
+            for probe in (last.observed_at - timedelta(seconds=1), last.observed_at):
+                rate, ev = views.fx_rate(store, "USD", "CAD", probe, timedelta(days=5))
+                print(
+                    f"  as of {probe.isoformat()}: USD/CAD {rate} (fixing {ev.observed_at.date()}, "
+                    f"{','.join(sorted(q.value for q in ev.quality))})"
+                )
+    as_of = (
+        datetime.fromisoformat(args.as_of)
+        if args.as_of
+        else datetime(2026, 3, 3, 22, 30, tzinfo=UTC)  # fixture session 40, after its bars
+    )
+    universe = [*views.universe(store, fixture_provider.UNIVERSE, as_of.date(), as_of), "syn:omega"]
+    rows = views.coverage(store, universe, as_of)
+    print(f"coverage as of {as_of.isoformat()}: {views.coverage_summary(rows)}")
+    for r in rows:
+        age = "-" if r.age_seconds is None else f"{r.age_seconds / 3600:.1f}h"
+        print(
+            f"  {r.instrument_id:14s} {r.status:18s} session={r.session:7s} feed={r.feed_mode} "
+            f"origin={r.origin} age={age}"
+        )
+    digest = hashlib.sha256()
+    for kind in EventKind:
+        for ev in store.visible(kind, datetime(2100, 1, 1, tzinfo=UTC)):
+            digest.update(ev.event_id.encode())
+    print(f"store {db}: {store.count()} events; content digest {digest.hexdigest()[:16]}")
+    store.close()
     return 0
 
 
@@ -334,7 +434,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--min-edge", default="0.0010")
     s.add_argument("--universe", nargs="*", default=None)
     s.set_defaults(fn=_scan)
-    s = sub.add_parser("forecast", help="E3: record, score and verify fixture forecast distributions")
+    s = sub.add_parser(
+        "forecast", help="E3: record, score and verify fixture forecast distributions"
+    )
     s.add_argument("--through", type=int, default=None, help="last session index (default: all)")
     s.add_argument("--show", type=int, default=None, help="print the records made at this session")
     s.add_argument("--db", default=None, help="keep the forecast store at this path")
@@ -350,6 +452,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--db", required=True)
     s.add_argument("--decision", required=True)
     s.set_defaults(fn=_explain)
+    s = sub.add_parser("dataplane", help="canonical data plane record/replay demo and coverage")
+    s.add_argument("--db", default=None, help="event store path (default: a new temporary file)")
+    s.add_argument("--as-of", default=None, help="coverage time, ISO 8601 with offset")
+    s.add_argument("--live", action="store_true", help="one live Bank of Canada Valet request")
+    s.add_argument("--live-start", default=None, help="start_date for the live request")
+    s.set_defaults(fn=_dataplane)
     s = sub.add_parser("serve", help="run the local Practice API on loopback (demo, SYNTHETIC)")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))

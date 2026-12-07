@@ -14,7 +14,7 @@ tested against a contract double, and kept off by a hard default. The Render dem
 | Gate | Status | Evidence | Blocked on (party / credential) |
 |---|---|---|---|
 | G0 Repository baseline | **met** | Section G0 below | none |
-| G1 Engine and evidence | in progress | | |
+| G1 Engine and evidence | in progress: canonical data plane done | `tests/unit/test_dataplane.py` (17), `axiom dataplane` | Licensed equity/ETF prices (operator: provider contract and key) |
 | G2 Ask and interface | not started | | |
 | G3 Cloud and security | in progress (security controls on loopback) | `tests/unit/test_security.py` | |
 | G4 Live shadow | not started | | |
@@ -26,6 +26,15 @@ tested against a contract double, and kept off by a hard default. The Render dem
   The kit's post-quantum TLS proof of concept run as shipped and failed closed (system OpenSSL
   3.0.13). Its checks were ported to the interpreter's OpenSSL 3.5.9: 9/9 loopback transport
   scenarios pass, and ML-DSA-65 receipts and checkpoints verify and reject modification.
+- **2026-12-07 G1a.** Canonical data plane (`src/axiom/dataplane/`): typed events with three
+  UTC timestamps, origin and quality flags; append-only versioned SQLite store (triggers refuse
+  UPDATE/DELETE); point-in-time reads on availability or ingestion time; split and dividend
+  total returns; basis-mismatch detection; symbol history; delistings; session-aware
+  freshness; FX; broker reconciliation; prioritized refresh plan. Real provider: Bank of
+  Canada Valet USD/CAD replayed from the recorded 2026-12-04 snapshot (2,475 fixings,
+  REAL-HISTORICAL; live requests are blocked by this container's network). The canonical
+  coverage at fixture session 40 equals the E1 scan (5 fresh, 1 stale, 1 missing, 1 unknown).
+  References verified by web search are in `docs/REFERENCES_VERIFIED.md`.
 
 ## G0 Repository baseline
 
