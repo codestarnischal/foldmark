@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from axiom.api.config import Settings
+from axiom.api.llm import LLMBoundary
 from axiom.api.service import (
     AUTOPLAY_MAX_SECONDS,
     AUTOPLAY_MIN_SECONDS,
@@ -55,7 +56,15 @@ class ConsentBody(BaseModel):
     confirm: bool = False
 
 
-class ConfirmBody(BaseModel):
+class ApproveBody(BaseModel):
+    confirm: bool = False
+    # The digest of the order sheet the user saw (Ask shows it). With it, the approval is bound
+    # to that exact sheet; without it, the existing Practice approval applies unchanged.
+    sheet_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+class RunBody(BaseModel):
+    run_id: str = Field(pattern=r"^run-[0-9a-f]{12}$")
     confirm: bool = False
 
 
@@ -68,9 +77,9 @@ class AutoplayBody(BaseModel):
     interval_seconds: int = Field(default=15, ge=AUTOPLAY_MIN_SECONDS, le=AUTOPLAY_MAX_SECONDS)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, llm: LLMBoundary | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
-    svc = FoldmarkService(settings)
+    svc = FoldmarkService(settings, llm=llm)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -169,6 +178,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def ask(body: AskBody, u: User) -> dict[str, Any]:
         return run(lambda: svc.ask(u, body.message))
 
+    @app.get("/v1/ask/tools")
+    def ask_tools(u: User) -> dict[str, Any]:
+        return run(svc.ask_tools)
+
+    @app.get("/v1/receipts/{receipt_id}")
+    def receipt(receipt_id: str, u: User) -> dict[str, Any]:
+        return run(lambda: svc.receipt(u, receipt_id))
+
+    @app.post("/v1/practice/run")
+    def practice_run(body: RunBody, u: User) -> dict[str, Any]:
+        return run(lambda: svc.practice_run(u, body.run_id, body.confirm))
+
     @app.post("/v1/rules/consent")
     def consent(body: ConsentBody, u: User) -> dict[str, Any]:
         return run(lambda: svc.consent(u, body.draft_id, body.approval, body.confirm))
@@ -186,8 +207,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return run(lambda: svc.proposals(u))
 
     @app.post("/v1/proposals/{decision_id}/approve")
-    def approve(decision_id: str, body: ConfirmBody, u: User) -> dict[str, Any]:
-        return run(lambda: svc.approve(u, decision_id, body.confirm))
+    def approve(decision_id: str, body: ApproveBody, u: User) -> dict[str, Any]:
+        return run(lambda: svc.approve(u, decision_id, body.confirm, body.sheet_digest))
 
     @app.post("/v1/practice/advance")
     def advance(body: AdvanceBody, u: User) -> dict[str, Any]:

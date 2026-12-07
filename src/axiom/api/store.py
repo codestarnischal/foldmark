@@ -1,6 +1,10 @@
-"""Product state for the Practice demo: users, email codes, sessions, rule drafts, demo clock.
+"""Product state for the Practice demo: users, email codes, sessions, rule drafts, demo clock,
+Practice-run drafts and Ask receipts.
 
 Financial events live in the execution ledger (``axiom.execution.ledger``), never here.
+
+Receipts are append-only (database triggers refuse UPDATE and DELETE) and content-addressed: the
+id is a digest of the owner, kind and canonical body, and every read re-checks the body's digest.
 
 Email codes are single use, expire, allow a bounded number of attempts and sends, and are stored
 only as an HMAC-SHA256 verifier keyed by a per-installation secret. Session tokens are random and
@@ -43,6 +47,18 @@ CREATE TABLE IF NOT EXISTS demo_clock (user_id TEXT PRIMARY KEY, session_index I
 CREATE TABLE IF NOT EXISTS autoplay (
     user_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL, interval_seconds INTEGER NOT NULL,
     next_at REAL, updated_at TEXT NOT NULL, stopped_reason TEXT);
+CREATE TABLE IF NOT EXISTS receipts (
+    receipt_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL,
+    body_sha256 TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS receipts_append_only_update BEFORE UPDATE ON receipts
+BEGIN SELECT RAISE(ABORT, 'receipts are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS receipts_append_only_delete BEFORE DELETE ON receipts
+BEGIN SELECT RAISE(ABORT, 'receipts are append-only'); END;
+CREATE TABLE IF NOT EXISTS practice_runs (
+    run_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, rule_id TEXT NOT NULL,
+    rule_version INTEGER NOT NULL, start_session INTEGER NOT NULL, sessions INTEGER NOT NULL,
+    schedule TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    result TEXT);
 """
 
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,63}$")
@@ -253,3 +269,54 @@ class ProductStore:
     def stop_all_autoplay(self, reason: str) -> None:
         self.conn.execute("UPDATE autoplay SET enabled=0, next_at=NULL, stopped_reason=? WHERE enabled=1",
                           (reason,))
+
+    # -- receipts (append-only, content-addressed) ---------------------------------------------
+    def record_receipt(self, user_id: str, kind: str, body: dict[str, Any]) -> str:
+        """Append a receipt. The same owner, kind and body always yield the same id (a retry
+        records nothing new), and a stored receipt can never be changed or removed."""
+        canon = json.dumps(body, sort_keys=True, separators=(",", ":"), default=str)
+        digest = hashlib.sha256(canon.encode()).hexdigest()
+        rid = "rcpt-" + hashlib.sha256(f"{user_id}|{kind}|{canon}".encode()).hexdigest()[:20]
+        self.conn.execute("INSERT OR IGNORE INTO receipts VALUES (?,?,?,?,?,?)",
+                          (rid, user_id, kind, canon, digest, _iso(self.clock())))
+        return rid
+
+    def get_receipt(self, user_id: str, receipt_id: str) -> dict[str, Any]:
+        row = self.conn.execute("SELECT kind, body, body_sha256, created_at FROM receipts "
+                                "WHERE receipt_id=? AND user_id=?", (receipt_id, user_id)).fetchone()
+        if row is None:  # another user's receipt is indistinguishable from a missing one
+            raise AuthError("NOT_FOUND", "no such receipt", 404)
+        kind, canon, digest, created = row
+        ok = hashlib.sha256(canon.encode()).hexdigest() == digest
+        return {"receipt_id": receipt_id, "kind": kind, "body": json.loads(canon),
+                "body_sha256": digest, "created_at": created,
+                "integrity": "VERIFIED" if ok else "MISMATCH"}
+
+    # -- Practice-run drafts (run nothing until confirmed) --------------------------------------
+    def save_run(self, user_id: str, rule_id: str, rule_version: int, start_session: int,
+                 sessions: int, schedule: list[dict[str, Any]]) -> str:
+        """Idempotent: the same rule version, start and length always yield the same run id."""
+        key = f"{user_id}|{rule_id}|{rule_version}|{start_session}|{sessions}"
+        run_id = "run-" + hashlib.sha256(key.encode()).hexdigest()[:12]
+        now = _iso(self.clock())
+        self.conn.execute("INSERT OR IGNORE INTO practice_runs VALUES (?,?,?,?,?,?,?,?,?,?,NULL)",
+                          (run_id, user_id, rule_id, rule_version, start_session, sessions,
+                           json.dumps(schedule, sort_keys=True), "DRAFT", now, now))
+        return run_id
+
+    def get_run(self, user_id: str, run_id: str) -> dict[str, Any]:
+        row = self.conn.execute(
+            "SELECT rule_id, rule_version, start_session, sessions, schedule, status, created_at, "
+            "updated_at, result FROM practice_runs WHERE run_id=? AND user_id=?",
+            (run_id, user_id)).fetchone()
+        if row is None:
+            raise AuthError("NOT_FOUND", "no such Practice run", 404)
+        return {"run_id": run_id, "rule_id": row[0], "rule_version": int(row[1]),
+                "start_session": int(row[2]), "sessions": int(row[3]), "schedule": json.loads(row[4]),
+                "status": row[5], "created_at": row[6], "updated_at": row[7],
+                "result": json.loads(row[8]) if row[8] else None}
+
+    def set_run(self, run_id: str, status: str, result: dict[str, Any] | None = None) -> None:
+        self.conn.execute("UPDATE practice_runs SET status=?, updated_at=?, result=? WHERE run_id=?",
+                          (status, _iso(self.clock()),
+                           json.dumps(result, sort_keys=True, default=str) if result else None, run_id))

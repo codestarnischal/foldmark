@@ -28,8 +28,10 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from axiom.api import chat
+from axiom.api import ask as ask_flows
+from axiom.api import llm as llm_mod
 from axiom.api.config import Settings
+from axiom.api.product import ACCOUNT, DRIFT_RULE_ID, LEDGER_SOURCE, LIMITATIONS, ServiceError
 from axiom.api.store import ProductStore
 from axiom.execution import decisions, jobs
 from axiom.execution import forecast as fc
@@ -40,24 +42,13 @@ from axiom.execution.ledger import Ledger, LedgerError, ReconciliationError
 from axiom.execution.state import TERMINAL, OrderStatus
 from axiom.paths import repo_root
 
-ACCOUNT = "practice"
-SAMPLE_POSITIONS = {"syn:us-broad": Decimal("57"), "syn:ca-broad": Decimal("34.4")}
+US_FUND, CA_FUND = "syn:us-broad", "syn:ca-broad"
+SAMPLE_POSITIONS = {US_FUND: Decimal("57"), CA_FUND: Decimal("34.4")}
 SCAN_UNIVERSE = ["syn:us-broad", "syn:ca-broad", "syn:alpha", "syn:beta", "syn:gamma", "syn:delta",
                  "syn:thin", "syn:omega"]
-DRIFT_RULE_ID = "drift-us"
-LIMITATIONS = [
-    "Simulated money on a synthetic market fixture: prices, volumes and FX are invented.",
-    "No forecasting model has passed its preregistered validation; nothing here is advice.",
-    "Practice orders never reach a broker.",
-]
 AUTOPLAY_MIN_SECONDS, AUTOPLAY_MAX_SECONDS = 5, 300
 JOB_LEASE_SECONDS = 30.0
-
-
-class ServiceError(Exception):
-    def __init__(self, code: str, message: str, status: int = 400, recovery: str = "") -> None:
-        super().__init__(message)
-        self.code, self.status, self.recovery = code, status, recovery
+__all__ = ["ACCOUNT", "DRIFT_RULE_ID", "LIMITATIONS", "FoldmarkService", "ServiceError"]
 
 
 @dataclass
@@ -69,9 +60,12 @@ class Clock:
 
 
 class FoldmarkService:
-    def __init__(self, settings: Settings, fixture_dir: Path | None = None) -> None:
+    def __init__(self, settings: Settings, fixture_dir: Path | None = None,
+                 llm: llm_mod.LLMBoundary | None = None) -> None:
         settings.validate()
         self.settings = settings
+        # Off unless FOLDMARK_LLM_PROVIDER is set; an invalid setting stops start-up (fail closed).
+        self.llm = llm if llm is not None else llm_mod.from_env(os.environ)
         self.store = ProductStore(settings.product_db, code_ttl=settings.code_ttl_seconds,
                                   max_attempts=settings.code_max_attempts,
                                   max_sends_per_hour=settings.code_max_sends_per_hour,
@@ -302,94 +296,122 @@ class FoldmarkService:
                         "status": self._proposal_status(user, p)})
         return {"proposals": out[:50], "mode": "PRACTICE"}
 
-    # -- chat (read-only queries and drafts) -----------------------------------------------------
+    # -- Ask Foldmark (read-only flows; they save drafts and receipts, never account changes) -------
     def ask(self, user: str, message: str) -> dict[str, Any]:
-        intent = chat.parse(message)
-        c = self.clock(user)
-        base = {"intent": intent.kind, "sources": self._sources(c.at), "limitations": LIMITATIONS,
-                "changes_state": False}
-        if intent.kind == "GOAL_ARITHMETIC":
-            g = chat.goal_arithmetic(Decimal(intent.params["start"]), Decimal(intent.params["target"]))
-            return base | {"answer": g["text"], "facts": g}
-        if intent.kind == "PAUSE_HELP":
-            st = self._state(user)
-            return base | {"answer": ("Your Practice account is paused." if st.paused else
-                                      "Use Pause on the Agent tab. Pausing blocks new simulated orders; "
-                                      "orders already open are shown separately and are stopped at their "
-                                      "next simulated execution (fills already made stand). Chat cannot "
-                                      "change your account."),
-                           "facts": {"paused": st.paused}}
-        if intent.kind == "PORTFOLIO":
-            pf = self.portfolio(user)
-            v = pf["valuation"]
-            lines = [f"{p['instrument_id']}: CAD {p['value_cad']} ({Decimal(p['weight']):.1%})" for p in v["positions"]]
-            return base | {"answer": f"Practice portfolio CAD {v['total_cad']} as of {c.date}. " + "; ".join(lines),
-                           "facts": v}
-        if intent.kind == "SCAN":
-            sc = self.scan(user)
-            k = sc["universe_counts"]
-            cands = [r["instrument_id"] for r in sc["instruments"] if r.get("status") == "CANDIDATE"]
-            return base | {"answer": (f"I checked {k['requested']} requested instruments as of {c.date}: "
-                                      f"{k['fresh']} fresh, {k['stale']} stale, {k['unknown']} unknown. "
-                                      f"Candidates after costs: {', '.join(cands) or 'none'}. The model is an "
-                                      "illustrative fixture model, not a validated forecast."),
-                           "facts": sc}
-        if intent.kind == "DRIFT_EXPLAIN":
-            return base | self._drift_facts(user, c)
-        if intent.kind == "DRAFT_DRIFT_RULE":
-            if intent.problems:
-                return base | {"answer": "I could not draft that rule: " + "; ".join(intent.problems) + ".",
-                               "facts": intent.params}
-            return base | self._draft(user, intent.params, c)
-        return base | {"answer": "I can't answer that yet. Open-ended questions need an opt-in language "
-                                 "provider, which is not enabled. Try one of these.",
-                       "facts": {"supported": chat.SUPPORTED}}
+        """Answer one Ask message from typed engine facts (``axiom.api.ask``). The controls an
+        answer offers are the separate, confirmed commands below; chat cannot invoke them."""
+        return ask_flows.respond(self, user, message, self.llm)
 
-    def _drift_facts(self, user: str, c: Clock) -> dict[str, Any]:
-        st = self._state(user)
-        v = self.engine.valuation(st, c.at)
-        seed_at = decision_time(self.engine.market.session_dates[0])
-        moves = []
-        for p in v["positions"]:
-            b0, _ = self.engine.quote(p["instrument_id"], seed_at)
-            if b0 is not None:
-                chg = Decimal(p["price"]) / b0.close - 1
-                moves.append(f"{p['instrument_id']} price {b0.close} -> {p['price']} ({chg:+.2%})")
-        us = next((p for p in v["positions"] if p["instrument_id"] == "syn:us-broad"), None)
-        w = Decimal(us["weight"]) if us else Decimal(0)
-        rule = st.rules.get(DRIFT_RULE_ID)
-        target = rule["params"]["target_weight"] if rule and rule["status"] == "ACTIVE" else None
-        why = ("The sample portfolio started with a US-heavy mix; prices have not moved enough to change it."
-               if all("+0.00%" in m for m in moves) else "Prices moved by different amounts, so weights shifted.")
-        answer = (f"Your US fund is {w:.1%} of the portfolio as of {c.date}. {why} "
-                  + (f"Your rule targets {Decimal(target):.0%}." if target else
-                     "You have no rebalancing rule yet; you could ask me to draft one, e.g. "
-                     "'Keep my US fund at 50% and rebalance above 55%'."))
-        return {"answer": answer, "facts": {"us_weight": str(w), "price_moves": moves, "target": target,
-                                            "valuation": v}}
+    def ask_tools(self) -> dict[str, Any]:
+        return {"tools": ask_flows.allowlist(),
+                "kinds": {"READ": "reads engine records; writes nothing",
+                          "DRAFT": "saves a draft that changes nothing until you confirm it",
+                          "AUDIT": "appends an immutable receipt of what was shown"},
+                "commands_outside_chat": ["POST /v1/rules/consent", "POST /v1/practice/run",
+                                          "POST /v1/proposals/{id}/approve", "POST /v1/account/pause",
+                                          "POST /v1/account/resume"],
+                "deterministic_flows": sorted(ask_flows.CRITICAL_FLOWS),
+                "language_model": self.llm.status()}
 
-    def _draft(self, user: str, prm: dict[str, Any], c: Clock) -> dict[str, Any]:
+    def draft_rule(self, user: str, prm: dict[str, Any]) -> dict[str, Any]:
+        """Save a versioned drift-rule draft (idempotent). Nothing changes until consent."""
         st = self._state(user)
         cur = st.rules.get(DRIFT_RULE_ID)
         version = int(cur["version"]) + 1 if cur else 1
+        target, upper = str(prm["target_weight"]), str(prm["upper_band"])
         params = {"kind": "drift-rebalance", "model_id": "rule:drift-rebalance-v1",
-                  "scope": ["syn:us-broad", "syn:ca-broad"], "target_weight": prm["target_weight"],
-                  "upper_band": prm["upper_band"], "overweight_instrument": "syn:us-broad",
-                  "underweight_instrument": "syn:ca-broad", "max_order_value": "500", "max_position_weight": "1.0"}
+                  "scope": [US_FUND, CA_FUND], "target_weight": target, "upper_band": upper,
+                  "overweight_instrument": US_FUND, "underweight_instrument": CA_FUND,
+                  "max_order_value": "500", "max_position_weight": "1.0"}
+        typed = {
+            "target": {"instrument_id": US_FUND, "weight": target,
+                       "canadian_weight": prm.get("ca_weight"),
+                       "from": prm.get("target_from", "your message")},
+            "trigger": {"kind": "ABOVE_UPPER_BAND", "upper_band": upper, "one_sided": True,
+                        "check": "once per session, at the 17:00 ET decision time",
+                        "band_from": prm.get("band_from", "your message"),
+                        "action": (f"sell {US_FUND} back to the target, then buy {CA_FUND} with "
+                                   "the settled proceeds")},
+            "scope": {"account": ACCOUNT, "instruments": [US_FUND, CA_FUND]},
+            "mode": "PRACTICE",
+            "limits": {"max_order_value_cad": "500", "max_position_weight": "1.0"},
+            "expiry": {"review_after_days": 90, "counted_from": "your confirmation"},
+            "approval": "chosen when you confirm: REVIEW_FIRST or AUTOMATIC"}
         draft = {"rule_id": DRIFT_RULE_ID, "version": version, "params": params, "mode": "PRACTICE",
-                 "expires_after_days": 90, "base_version": cur["version"] if cur else None}
+                 "expires_after_days": 90, "base_version": cur["version"] if cur else None,
+                 "typed": typed}
         draft_id = self.store.save_draft(user, DRIFT_RULE_ID, draft)
+        old = cur["params"] if cur else {}
         diff = []
-        for k in ("target_weight", "upper_band", "max_order_value"):
-            old = cur["params"].get(k) if cur else None
-            if old != params[k]:
-                diff.append({"field": k, "from": old, "to": params[k]})
-        t, u = Decimal(prm["target_weight"]), Decimal(prm["upper_band"])
-        return {"answer": (f"Draft rule: when the US fund is above {u:.0%} at a daily check, sell enough to bring it "
-                           f"back to {t:.0%} and buy the Canadian fund with the settled proceeds. Practice mode, "
-                           "simulated money, max CAD 500 per order, review after 90 days. Nothing changes until "
-                           "you confirm."),
-                "facts": {"draft_id": draft_id, "draft": draft, "diff": diff, "requires_confirmation": True}}
+        for k in ("target_weight", "upper_band", "max_order_value", "max_position_weight", "scope"):
+            if old.get(k) != params[k]:
+                show = (lambda v: ", ".join(v) if isinstance(v, list) else v)  # noqa: E731
+                diff.append({"field": k, "from": show(old.get(k)) if k in old else None,
+                             "to": show(params[k])})
+        if cur is None:
+            diff += [{"field": "mode", "from": None, "to": "PRACTICE"},
+                     {"field": "expires_after_days", "from": None, "to": "90"}]
+        return {"draft_id": draft_id, "draft": draft, "diff": diff, "requires_confirmation": True}
+
+    def receipt(self, user: str, receipt_id: str) -> dict[str, Any]:
+        return self.store.get_receipt(user, receipt_id)
+
+    def practice_run(self, user: str, run_id: str, confirm: bool) -> dict[str, Any]:
+        """Run a confirmed Practice-run draft: advance the demo clock over its sessions (each
+        session's calendar jobs check the rule), then append an activity receipt. Idempotent: a
+        finished run returns its stored result. Simulated money only."""
+        self._guard()
+        if not confirm:
+            raise ServiceError("CONFIRMATION_REQUIRED", "confirm to run this rule in Practice", 400,
+                               "resend with confirm=true after reviewing the schedule")
+        run = self.store.get_run(user, run_id)
+        if run["status"] == "DONE":
+            return run["result"] | {"idempotent_replay": True}
+        if run["status"] != "DRAFT":
+            raise ServiceError("RUN_NOT_STARTABLE", f"this run is {run['status'].lower()}", 409,
+                               "ask for a new Practice run")
+        st = self._state(user)
+        c = self.clock(user)
+        rule = st.rules.get(run["rule_id"])
+        if rule is None or rule["status"] != "ACTIVE" or int(rule["version"]) != run["rule_version"]:
+            raise ServiceError("RULE_CHANGED", "the rule changed since this run was drafted", 409,
+                               "ask for a new Practice run")
+        if st.paused:
+            raise ServiceError("ACCOUNT_PAUSED", "your Practice account is paused", 409,
+                               "resume it first")
+        if c.session != run["start_session"]:
+            raise ServiceError("RUN_OUTDATED", "the Practice clock moved since this run was drafted",
+                               409, "ask for a new Practice run")
+        if c.session + run["sessions"] > c.last_session:
+            raise ServiceError("FIXTURE_END", "the synthetic market has too few sessions left", 409)
+        seq0 = self._events(user)[-1]["seq"]
+        self.store.set_run(run_id, "RUNNING")
+        evaluations: list[dict[str, Any]] = []
+        try:
+            for _ in range(run["sessions"]):
+                evaluations.extend(self.advance(user, 1)["evaluations"])
+        except ServiceError as e:
+            self.store.set_run(run_id, "FAILED", {"error": e.code, "message": str(e)})
+            raise
+        c2 = self.clock(user)
+        activity = [{"seq": e["seq"], "kind": e["kind"], "at": e["occurred_at"],
+                     "summary": _summarize(e["kind"], e["payload"]),
+                     "decision_id": e["payload"].get("decision_id"),
+                     "order_id": e["payload"].get("order_id")}
+                    for e in self._events(user) if e["seq"] > seq0]
+        pf = self.portfolio(user)
+        body = {"run_id": run_id, "rule_id": run["rule_id"], "rule_version": run["rule_version"],
+                "mode": "PRACTICE", "sessions": run["sessions"],
+                "from": {"session": run["start_session"], "date": c.date},
+                "to": {"session": c2.session, "date": c2.date},
+                "evaluations": evaluations, "activity": activity,
+                "value_cad": pf["valuation"]["total_cad"], "paused": pf["paused"],
+                "open_orders": [o["order_id"] for o in pf["open_orders"]],
+                "evidence": "SIMULATED", "real_orders_sent": 0}
+        rid = self.store.record_receipt(user, "practice-run", body)
+        result = body | {"receipt_id": rid, "status": "DONE"}
+        self.store.set_run(run_id, "DONE", result)
+        return result
 
     # -- commands --------------------------------------------------------------------------------
     def consent(self, user: str, draft_id: str, approval: str, confirm: bool) -> dict[str, Any]:
@@ -426,10 +448,21 @@ class FoldmarkService:
         return self.portfolio(user)
 
     def pause(self, user: str) -> dict[str, Any]:
+        """Pause the whole Practice account. The receipt records what pausing covered and what
+        was still open at that moment, from the ledger."""
         self._guard()
-        if not self._state(user).paused:
+        was = self._state(user).paused
+        if not was:
             self.engine.pause(user, ACCOUNT, self._now(user))
-        return self.portfolio(user)
+        facts = ask_flows.pause_facts(self, user)
+        st = self._state(user)
+        body = {"action": "PAUSE", "already_paused": was, "account_version": st.version,
+                "at": self._now(user).isoformat(), "scopes": facts["scopes"],
+                "open_orders": [o["order_id"] for o in facts["open_orders"]],
+                "can_still_fill": facts["can_still_fill"], "when_paused": facts["when_paused"],
+                "settlements": facts["settlements"], "mode": "PRACTICE"}
+        return self.portfolio(user) | {"pause_receipt": self.store.record_receipt(user, "pause", body),
+                                       "pause_facts": facts}
 
     def resume(self, user: str) -> dict[str, Any]:
         self._guard()
@@ -469,20 +502,30 @@ class FoldmarkService:
                                        execute=rule.get("approval") == "AUTOMATIC")
         return {"decision": rec, "text": explain(rec), "status": self._proposal_status(user, rec)}
 
-    def approve(self, user: str, decision_id: str, confirm: bool) -> dict[str, Any]:
+    def approve(self, user: str, decision_id: str, confirm: bool,
+                sheet_digest: str | None = None) -> dict[str, Any]:
+        """Approve a Practice proposal. With ``sheet_digest`` (as Ask shows it), the approval is
+        bound to that exact order sheet: any difference is refused. The result is read back from
+        the Practice ledger, the authoritative record."""
         self._guard()
         if not confirm:
             raise ServiceError("CONFIRMATION_REQUIRED", "confirm to run this Practice rebalance", 400)
         rec = self.explain(user, decision_id)["record"]
+        if sheet_digest is not None and (rec.get("action") != "REBALANCE" or ask_flows.practice_order_sheet(
+                user, rec).digest != sheet_digest):
+            raise ServiceError("SHEET_MISMATCH", "this approval is for a different order sheet", 409,
+                               "review the proposal again and approve what it shows now")
         status = self._proposal_status(user, rec)
         if status == "EXECUTED":
-            return {"decision_id": decision_id, "status": status, "policy": []}  # idempotent retry
+            return {"decision_id": decision_id, "status": status, "policy": [],
+                    "orders": self._execution(user, rec)["orders"]}  # idempotent retry
         if status != "AWAITING_APPROVAL":
             raise ServiceError("PROPOSAL_NOT_ACTIONABLE", f"proposal is {status}", 409,
                                "evaluate the rule again for a fresh proposal")
         oid, res = decisions.approve_proposal(self.engine, user, ACCOUNT, rec, self._now(user))
         return {"decision_id": decision_id, "sell_order_id": oid, "policy": res.reasons,
-                "status": self._proposal_status(user, rec)}
+                "status": self._proposal_status(user, rec),
+                "orders": self._execution(user, rec)["orders"], "authoritative": LEDGER_SOURCE}
 
     def _proposal_status(self, user: str, rec: dict[str, Any]) -> str:
         if rec.get("action") != "REBALANCE":
@@ -754,7 +797,9 @@ class FoldmarkService:
 
     def system_status(self, user: str) -> dict[str, Any]:
         out = self.engine_health() | {"halt_reason": self.halted, "mode": "PRACTICE", "live_trading": False,
-                                      "real_orders_sent": 0, "worker_last_error": self.worker_info.get("last_error")}
+                                      "real_orders_sent": 0, "worker_last_error": self.worker_info.get("last_error"),
+                                      "ask": {"language_model": self.llm.status(),
+                                              "tools": len(ask_flows.TOOLS)}}
         s = self.store.clock_session(user)
         if s is not None:
             rj = self.jobs.get(f"rules:{user}:{s}")

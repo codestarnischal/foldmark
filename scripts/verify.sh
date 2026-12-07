@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-uv sync --frozen
+uv sync --frozen --extra llm   # the optional SDK, so its request-shape test runs (no network call)
 uv run ruff check src tests
 uv run ruff format --check src/axiom/execution tests/unit/test_money.py tests/unit/test_e1_*.py \
   tests/unit/test_e3_*.py tests/integration/test_e1_acceptance.py src/axiom/security tests/unit/test_security.py \

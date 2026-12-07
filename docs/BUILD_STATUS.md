@@ -15,7 +15,7 @@ tested against a contract double, and kept off by a hard default. The Render dem
 |---|---|---|---|
 | G0 Repository baseline | **met** | Section G0 below | none |
 | G1 Engine and evidence | in progress: data plane, order routing and EXP-0004 preregistration done; real-data evaluation blocked | `tests/unit/test_dataplane.py` (17), `axiom dataplane`; `tests/unit/test_routing.py` (44), `axiom routing drill` (29/29); `tests/unit/test_execution_aware.py` (13), `axiom research eap-synthetic` | Licensed equity/ETF prices (operator: provider contract and key); broker sandbox (operator: SnapTrade partner keys) |
-| G2 Ask and interface | not started | | |
+| G2 Ask and interface | in progress: G2a structured Ask flows **done**; G2b interface pending | `docs/ASK_FOLDMARK.md`; `tests/integration/test_ask_flows.py` (9), `tests/unit/test_ask_grounding.py` (12) | none for the Practice flows; an opt-in language provider needs an operator decision and a provider key (billed) |
 | G3 Cloud and security | in progress (security controls on loopback) | `tests/unit/test_security.py` | |
 | G4 Live shadow | not started | | |
 | G5 Approved limited live | **no-go by default** | | |
@@ -55,6 +55,27 @@ tested against a contract double, and kept off by a hard default. The Render dem
   wait under mean reversion, avoid adversely selected waiting under momentum);
   `tests/unit/test_execution_aware.py` (13). The real-data run is **blocked** on licensed daily
   OHLC + quote data (operator). Synthetic results are behaviour checks, not market evidence.
+- **2026-12-07 G2a.** Ask Foldmark rebuilt as seven structured flows over an allowlist of typed
+  tools (`src/axiom/api/ask.py`; 14 READ tools, 2 DRAFT tools, 1 AUDIT tool, no write kind):
+  what changed (price, FX and trade effects from the ledger and point-in-time closes), cash ideas
+  (ranked options with hold as an explicit choice, after-cost estimates, forecast ranges, one
+  immutable receipt per option and per decision), keep-this-mix (typed draft with an exact diff),
+  run in Practice (a dated schedule, then a confirmed run with an activity receipt), why no trade
+  (bound to the decision record), approve (live gates listed and closed; the Practice proposal's
+  exact `OrderSheet` with a digest the approval must match), and pause (scopes, open orders, what
+  can still fill; the pause command returns a receipt). Every number in every answer is a claim
+  with source, evidence class, as-of time and record id; `engine.grounding` reports PASS/FAIL.
+  New confirmed commands: `POST /v1/practice/run`, digest-bound `POST /v1/proposals/{id}/approve`;
+  new reads: `GET /v1/receipts/{id}` (owner-only, append-only, content-addressed),
+  `GET /v1/ask/tools`. Optional language-model boundary (`src/axiom/api/llm.py`), **off by
+  default**: routes only messages the parser cannot place (strict schema; numbers must be the
+  user's; same validation as typed text) and, with `FOLDMARK_LLM_SHARE=claims`, rephrases by claim
+  marker only. It has no tools; pause, approvals, Practice runs and drafts are always
+  deterministic. The optional SDK adapter (`uv sync --extra llm`) requests server-side refusal
+  fallback (`fallbacks="default"`). No provider call was made: tests use scripted fakes and a mock
+  HTTP transport. `scripts/verify.sh` now installs that optional extra so the request-shape test
+  runs. Observed: `scripts/verify.sh` exit 0 in 41 s; 310 tests pass (0 skipped); acceptance
+  47/47; routing drill 29/29. The web interface for these flows is G2b.
 
 ## G0 Repository baseline
 

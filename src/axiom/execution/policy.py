@@ -14,6 +14,8 @@ from enum import StrEnum
 
 from axiom.execution.state import AccountState, Mode
 
+POLICY_VERSION = "practice-policy-v1"  # bump on any change to the checks below
+
 
 class Reason(StrEnum):
     # decision-level outcomes
