@@ -4,23 +4,32 @@ Every private route requires ``Authorization: Bearer <token>`` from the email-co
 only on the caller's own Practice account. Errors are ``{"error": {code, message, recovery}}``.
 There is no route that reaches a broker, places a live order or reads broker credentials.
 
-Run: ``uv run axiom serve`` (binds 127.0.0.1).
+Run: ``uv run axiom serve`` (binds 127.0.0.1). The same process runs the background engine
+(``axiom.api.worker``) and, when the web client has been built, serves it at ``/`` so the app and
+the API share one local origin.
 """
 
 # No ``from __future__ import annotations`` here: FastAPI must resolve the ``User`` dependency alias,
 # which is local to create_app, from real annotation objects rather than strings.
-import threading
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from axiom.api.config import Settings
-from axiom.api.service import FoldmarkService, ServiceError
+from axiom.api.service import (
+    AUTOPLAY_MAX_SECONDS,
+    AUTOPLAY_MIN_SECONDS,
+    FoldmarkService,
+    ServiceError,
+)
 from axiom.api.store import AuthError
+from axiom.api.worker import EngineWorker
 from axiom.execution.engine import EngineError
 from axiom.execution.ledger import ReconciliationError
 
@@ -54,16 +63,32 @@ class AdvanceBody(BaseModel):
     sessions: int = Field(default=1, ge=1, le=10)
 
 
+class AutoplayBody(BaseModel):
+    enabled: bool
+    interval_seconds: int = Field(default=15, ge=AUTOPLAY_MIN_SECONDS, le=AUTOPLAY_MAX_SECONDS)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     svc = FoldmarkService(settings)
-    app = FastAPI(title="Foldmark Practice API", version=API_VERSION,
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        worker = EngineWorker(svc, settings.worker_tick_seconds) if settings.worker else None
+        if worker:
+            worker.start()
+        try:
+            yield
+        finally:
+            if worker:
+                worker.stop()
+
+    app = FastAPI(title="Foldmark Practice API", version=API_VERSION, lifespan=lifespan,
                   description="Demo service on a SYNTHETIC fixture. Simulated money only.")
     app.state.service = svc
-    lock = threading.RLock()  # one writer at a time: the demo serialises all account operations
 
     def run(fn: Callable[[], Any]) -> Any:
-        with lock:
+        with svc.lock:  # one writer at a time; the background engine takes the same lock
             return fn()
     # The Expo web client runs on a different localhost port during development.
     app.add_middleware(CORSMiddleware, allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
@@ -97,8 +122,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/v1/health")
     def health() -> dict[str, Any]:
-        return {"status": "ok", "api_version": API_VERSION, "environment": settings.environment,
-                "mode": "PRACTICE", "evidence": "SYNTHETIC", "live_trading": False}
+        return {"status": "halted" if svc.halted else "ok", "api_version": API_VERSION,
+                "environment": settings.environment, "mode": "PRACTICE", "evidence": "SYNTHETIC",
+                "live_trading": False, "engine": run(svc.engine_health),
+                "web_client": settings.web_dir is not None}
 
     # -- auth ------------------------------------------------------------------------------------
     @app.post("/v1/auth/request-code")
@@ -187,6 +214,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/v1/decisions/{decision_id}")
     def decision(decision_id: str, u: User) -> dict[str, Any]:
         return run(lambda: svc.explain(u, decision_id))
+
+    # -- E3: forecasts, background engine --------------------------------------------------------
+    @app.get("/v1/forecasts")
+    def forecasts(u: User, horizon: int | None = None) -> dict[str, Any]:
+        return run(lambda: svc.forecast_view(u, horizon))
+
+    @app.get("/v1/forecasts/{forecast_id}")
+    def forecast(forecast_id: str, u: User) -> dict[str, Any]:
+        return run(lambda: svc.forecast_detail(u, forecast_id))
+
+    @app.get("/v1/system/status")
+    def system_status(u: User) -> dict[str, Any]:
+        return run(lambda: svc.system_status(u))
+
+    @app.post("/v1/practice/autoplay")
+    def autoplay(body: AutoplayBody, u: User) -> dict[str, Any]:
+        return run(lambda: svc.set_autoplay(u, body.enabled, body.interval_seconds))
+
+    # The built web client, served last so every /v1 route above takes precedence.
+    if settings.web_dir is not None:
+        app.mount("/", StaticFiles(directory=settings.web_dir, html=True, check_dir=True), name="web")
 
     return app
 

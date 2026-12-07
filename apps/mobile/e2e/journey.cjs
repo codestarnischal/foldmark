@@ -1,12 +1,13 @@
 // End-to-end: the Foldmark web build driven in Chromium against a running Practice API.
 // Usage: node e2e/journey.cjs [appUrl] [shotDir]
-// Requires: `uv run axiom serve` on 127.0.0.1:8787 with a fresh FOLDMARK_DATA_DIR, and the web
-// export served at appUrl. Every value asserted below is read from the screen, which renders
-// service data; the expected numbers are the fixture's known answers (expected.yaml).
+// Requires: `axiom serve` with a fresh FOLDMARK_DATA_DIR serving the web export at appUrl (see
+// scripts/e2e_mobile.sh). Every value asserted below is read from the screen, which renders service
+// data; the expected numbers are the fixture's known answers (expected.yaml) or hand-computed from
+// the fixture's price paths and the forecast model's definition (src/axiom/execution/forecast.py).
 const { chromium } = require("playwright");
 const fs = require("fs");
 
-const APP = process.argv[2] || "http://127.0.0.1:8081";
+const APP = process.argv[2] || "http://127.0.0.1:8787";
 const SHOTS = process.argv[3] || "e2e-shots";
 const email = `e2e-${Date.now()}@example.com`;
 
@@ -107,8 +108,44 @@ function check(cond, msg) {
   await shot("paused");
   await page.getByRole("tab", { name: "Portfolio" }).click();
   await text("Where your money sits.").waitFor();
-  check(await text("Forecast range").isVisible() && await text("Unavailable.").isVisible(), "forecast range is shown as unavailable, not invented");
-  await shot("portfolio");
+  await text("No forecast yet").waitFor();
+  check(true, "before session 21 the forecast panel says there is no forecast yet, not an invented one");
+  await shot("portfolio-no-forecast");
+
+  // The background engine: heartbeat on Today, then autoplay moves the clock without a click.
+  const session = (k) => page.getByText(`${k} of 65`, { exact: true });
+  await page.getByRole("tab", { name: "Today" }).click();
+  await text("Background engine running").waitFor({ timeout: 15000 });
+  check(await session(3).isVisible(), "Today shows session 3 of 65 before autoplay");
+  await page.getByRole("radio", { name: "One session every 5 seconds" }).click();
+  await btn("Start playing").click();
+  await text("Playing: one session every 5 s").waitFor();
+  await text("Play the market automatically").scrollIntoViewIfNeeded();
+  await shot("autoplay-on");
+  await session(4).waitFor({ timeout: 20000 });
+  check(true, "autoplay advanced the market to session 4 with no click (background engine)");
+  await btn("Stop playing").click();
+  await text("Last stopped: stopped by you").waitFor();
+  await shot("autoplay-stopped");
+
+  for (let k = 5; k <= 22; k++) {
+    await btn("Advance one session").click();
+    await session(k).waitFor();
+  }
+  check(true, "advanced to session 22 (index 21): the forecast model now has 21 closes");
+  await page.getByRole("tab", { name: "Portfolio" }).click();
+  await text("Illustrative model · not validated").waitFor();
+  await text("Forecast ranges").scrollIntoViewIfNeeded();
+  // Flat US fund: sd hits the 0.5%/session floor; 80% range = +/-1.2815516 x 0.005 x sqrt(20) = +/-2.9%
+  check(await page.getByLabel(/^Sample US ETF: 80% range −2\.9% to \+2\.9%, median 0\.0%, expected after costs −0\.20%, held$/).isVisible(),
+    "20-session forecast for the US fund: 80% range −2.9% to +2.9%, after costs −0.20% (two FX fees)");
+  check(await text("No 20-session forecast has reached its date yet.").isVisible(), "no 20-session outcome is shown before any has matured");
+  await shot("forecasts-20");
+  await page.getByRole("radio", { name: "1 session ahead" }).click();
+  await text("How earlier 1-session forecasts scored").waitFor();
+  await text("How earlier 1-session forecasts scored").scrollIntoViewIfNeeded();
+  check(await text("outcomes (").isVisible(), "1-session forecasts made at session 21 are scored against session 22's close");
+  await shot("forecasts-1");
 
   check(errors.length === 0, `no page errors (${errors.join("; ")})`);
   await browser.close();

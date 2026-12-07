@@ -29,14 +29,28 @@ uv run axiom replay --db /tmp/e1.sqlite           # verify hash chain, replay, r
 uv run axiom explain --db /tmp/e1.sqlite --decision dec-…
 ```
 
-Practice API (P1 service, SYNTHETIC fixture, simulated money; loopback only):
+Foldmark on localhost (SYNTHETIC fixture, simulated money; loopback only). One background
+process serves the app, the Practice API and the background engine together:
 ```bash
-uv run axiom serve                                # http://127.0.0.1:8787, data in var/foldmark-demo
-curl -s http://127.0.0.1:8787/v1/health           # {"live_trading": false, ...}
+scripts/foldmark.sh start      # builds the web app if missing or stale, then http://127.0.0.1:8787
+scripts/foldmark.sh status     # engine heartbeat, ledger integrity, job counts
+scripts/foldmark.sh logs -f    # follow the server log
+scripts/foldmark.sh stop
 ```
-Sign-in codes go to a local demo mailbox (`GET /v1/dev/mailbox?email=…`), which exists only when
-`FOLDMARK_ENV=demo`. The Expo client is in [apps/mobile](apps/mobile/README.md);
-`scripts/e2e_mobile.sh` drives its web build through the whole Practice journey against the API.
+Open http://127.0.0.1:8787 and sign in with any email address. Codes are not emailed: use **Open
+demo inbox** on the verification screen; the local mailbox exists only when `FOLDMARK_ENV=demo`.
+Building the app needs Node 22 and npm (`npm ci` runs on first start). Demo data lives in
+`var/foldmark-demo` and survives restarts. To start over, stop the server and delete that
+directory. The background engine runs each session's jobs (forecasts, then rules), catches them up
+after a crash, plays the market clock when you turn on autoplay, and halts all writes if a ledger
+or forecast integrity check fails. `uv run axiom serve` runs the same server in the foreground.
+The client is in [apps/mobile](apps/mobile/README.md). `scripts/e2e_mobile.sh` drives the web build
+through the whole journey in headless Chromium.
+
+Forecast records (E3; illustrative fixture model, not validated):
+```bash
+uv run axiom forecast --show 40   # 1/5/20-session distributions, scores, calibration, recompute check
+```
 
 Real-data research (needs network):
 ```bash
@@ -46,7 +60,7 @@ uv run axiom verify-raw      # re-hash raw snapshots
 uv run axiom run EXP-0001    # run a committed preregistered experiment (records holdout access)
 ```
 
-## What exists (M0–M2 gates met; M3 started; Foldmark E0–E1 met on the fixture)
+## What exists (M0–M2 gates met; M3 started; Foldmark E0–E1 and P1 web met, E3 partial, on the fixture)
 * Foldmark engine slice (`src/axiom/execution/`): Decimal-cent ledger with a hash chain and
   restart reconciliation, a paper simulator, a policy gate rerun at execution, a drift-rebalance
   rule and an illustrative momentum scan. Status by gate: [docs/GATES.md](docs/GATES.md).
@@ -55,6 +69,11 @@ uv run axiom run EXP-0001    # run a committed preregistered experiment (records
   engine.
 * Foldmark mobile client (`apps/mobile/`, Expo): Today, Ask, Portfolio and Agent, plus rule
   consent, proposal review and receipts. Its web build is exercised end to end against the API.
+* E3 forecast records and calendar jobs (`execution/forecast.py`, `execution/jobs.py`): stored,
+  hash-checked 1-, 5- and 20-session predictive distributions with quantiles, scored once their
+  outcome exists. Session jobs run once each and survive a crash or restart without a duplicate
+  effect. A background engine in the server (`api/worker.py`) catches them up and runs autoplay.
+  The forecast model is illustrative and drives no orders.
 * Provenance-carrying data layer for the Kenneth French library, FRED and Bank of Canada:
   immutable content-addressed raw snapshots, schema and quality checks, cross-source FX
   verification, and an exchange-calendar audit.

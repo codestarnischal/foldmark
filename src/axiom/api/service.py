@@ -5,15 +5,25 @@ adapter exists), and chat output can only create drafts. State changes need an e
 with ``confirm=True`` where the product requires a confirmation.
 
 Simulated time: the fixture market covers 2026-01-05..2026-04-07. Each user's Practice account has
-a demo clock (a session index). ``advance`` is the calendar-aware job: it moves the clock to the
-next session's decision time, processes due simulator events, then evaluates the user's active
-rules once for that session.
+a demo clock (a session index). ``advance`` moves the clock to the next session's decision time and
+processes due simulator events. Two calendar jobs then run once per session (``axiom.execution.jobs``):
+``forecast:<session>`` records and scores the market's forecast distributions, and
+``rules:<user>:<session>`` evaluates the user's active rules. The background worker
+(``axiom.api.worker``) catches those jobs up after a restart, plays the demo clock for users who
+turned autoplay on, and re-checks ledger and forecast integrity, halting all writes if a check fails.
+
+Every public method is called with ``self.lock`` held (the API and the worker share it).
 """
 
 from __future__ import annotations
 
+import functools
+import os
+import threading
+import time
+import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -21,11 +31,12 @@ from typing import Any
 from axiom.api import chat
 from axiom.api.config import Settings
 from axiom.api.store import ProductStore
-from axiom.execution import decisions
+from axiom.execution import decisions, jobs
+from axiom.execution import forecast as fc
 from axiom.execution.acceptance import FIXTURE_DIR, explain
 from axiom.execution.engine import PracticeEngine
 from axiom.execution.fixtures import FIXTURE_ID, MarketStream, decision_time
-from axiom.execution.ledger import Ledger, LedgerError
+from axiom.execution.ledger import Ledger, LedgerError, ReconciliationError
 from axiom.execution.state import TERMINAL, OrderStatus
 from axiom.paths import repo_root
 
@@ -39,6 +50,8 @@ LIMITATIONS = [
     "No forecasting model has passed its preregistered validation; nothing here is advice.",
     "Practice orders never reach a broker.",
 ]
+AUTOPLAY_MIN_SECONDS, AUTOPLAY_MAX_SECONDS = 5, 300
+JOB_LEASE_SECONDS = 30.0
 
 
 class ServiceError(Exception):
@@ -65,10 +78,52 @@ class FoldmarkService:
                                   session_ttl=settings.session_ttl_seconds, mailbox=settings.mailbox)
         self.engine = PracticeEngine(Ledger(settings.ledger_db),
                                      MarketStream(fixture_dir or repo_root() / FIXTURE_DIR))
+        self.forecasts = fc.ForecastStore(settings.engine_db)
+        self.jobs = jobs.JobStore(settings.engine_db)
+        self.lock = threading.RLock()  # one writer at a time: the API and the worker share it
+        self.owner = f"svc-{os.getpid()}-{uuid.uuid4().hex[:8]}"  # job lease holder id
+        self.halted: str | None = None
+        self.integrity: dict[str, Any] = {"ok": None, "checked_at": None, "detail": "not checked yet"}
+        self.worker_info: dict[str, Any] = {"running": False, "started_at": None, "last_tick_at": None,
+                                            "ticks": 0, "last_error": None, "tick_seconds": None}
+        with self.lock:
+            self.check_integrity(full=True)  # safe restart: replay and reconcile before serving
 
     def close(self) -> None:
         self.engine.ledger.close()
         self.store.close()
+        self.forecasts.close()
+        self.jobs.close()
+
+    # -- integrity and fail-closed halt ----------------------------------------------------------
+    def check_integrity(self, full: bool = False) -> bool:
+        """Verify the ledger hash chain and stored forecast hashes; ``full`` also replays and
+        reconciles every account. Any failure halts all writes until an operator investigates."""
+        try:
+            self.engine.ledger.verify_chain()
+            if full:
+                for t, a, _ in self.engine.ledger.accounts():
+                    self.engine.ledger.load(t, a)  # raises ReconciliationError on a mismatch
+            bad = self.forecasts.check_hashes()
+            if bad:
+                raise ReconciliationError(f"{len(bad)} forecast records fail their hash check")
+        except ReconciliationError as e:
+            self.integrity = {"ok": False, "checked_at": _utcnow(), "detail": str(e)}
+            self.halt(f"integrity check failed: {e}")
+            return False
+        self.integrity = {"ok": True, "checked_at": _utcnow(),
+                          "detail": "ledger hash chain verified" + (", accounts reconciled" if full else "")
+                          + ", forecast hashes verified"}
+        return True
+
+    def halt(self, reason: str) -> None:
+        self.halted = reason
+        self.store.stop_all_autoplay("engine halted")
+
+    def _guard(self) -> None:
+        if self.halted:
+            raise ServiceError("ENGINE_HALTED", "the engine stopped after an integrity check failed; nothing "
+                               "will run until an operator investigates", 503, "contact support")
 
     # -- helpers -------------------------------------------------------------------------------
     def _sources(self, at: datetime) -> list[dict[str, str]]:
@@ -107,12 +162,17 @@ class FoldmarkService:
     # -- onboarding ----------------------------------------------------------------------------
     def start_sample(self, user: str) -> dict[str, Any]:
         """Open the Practice account with the sample CAD 2,000 portfolio (idempotent)."""
+        self._guard()
         if self.store.clock_session(user) is None:
             at = decision_time(self.engine.market.session_dates[0])
             if not any(t == user and a == ACCOUNT for t, a, _ in self.engine.ledger.accounts()):
                 self.engine.open_account(user, ACCOUNT, "PRACTICE", at)
                 self.engine.seed_sample(user, ACCOUNT, SAMPLE_POSITIONS, {}, at)
             self.store.set_clock(user, 0)
+            # Session 0's calendar jobs run now, in the request, as every later session's do in
+            # ``advance``: the worker only ever catches up jobs that a crash left undone.
+            self.ensure_market(0)
+            self.run_rules_job(user, 0)
         return self.portfolio(user)
 
     # -- reads ---------------------------------------------------------------------------------
@@ -139,9 +199,17 @@ class FoldmarkService:
         return {"as_of": c.at.isoformat(), "model_id": "fixture-momentum-v1",
                 "model_note": "SYNTHETIC-only illustrative model; not validated; blocked on real data",
                 "horizon_sessions": decisions.MOMENTUM_WINDOW, "universe_counts": counts, "instruments": rows,
-                "names": self._instruments(), "forecast_range": None,
-                "forecast_range_note": "unavailable: no calibrated forecast distribution is validated",
+                "names": self._instruments(), "forecast_ids": self._forecast_ids(c.session),
+                "forecasts_endpoint": "/v1/forecasts",
                 "sources": self._sources(c.at), "limitations": LIMITATIONS}
+
+    def _forecast_ids(self, session: int) -> dict[str, dict[str, str]]:
+        """Stored forecast records behind this session's scan, by instrument and horizon."""
+        self.ensure_market(session)
+        out: dict[str, dict[str, str]] = {}
+        for r in self.forecasts.forecasts(session=session):
+            out.setdefault(r["instrument_id"], {})[str(r["horizon_sessions"])] = r["forecast_id"]
+        return out
 
     def _instruments(self) -> dict[str, dict[str, str]]:
         return {iid: {"symbol": i.symbol, "name": i.name, "currency": i.currency.value,
@@ -322,6 +390,7 @@ class FoldmarkService:
 
     # -- commands --------------------------------------------------------------------------------
     def consent(self, user: str, draft_id: str, approval: str, confirm: bool) -> dict[str, Any]:
+        self._guard()
         if not confirm:
             raise ServiceError("CONFIRMATION_REQUIRED", "confirm the rule to activate it", 400,
                                "resend with confirm=true after reviewing the preview")
@@ -345,6 +414,7 @@ class FoldmarkService:
         return self.portfolio(user)
 
     def revoke(self, user: str, rule_id: str) -> dict[str, Any]:
+        self._guard()
         st = self._state(user)
         if rule_id not in st.rules:
             raise ServiceError("NOT_FOUND", "no such rule", 404)
@@ -353,16 +423,19 @@ class FoldmarkService:
         return self.portfolio(user)
 
     def pause(self, user: str) -> dict[str, Any]:
+        self._guard()
         if not self._state(user).paused:
             self.engine.pause(user, ACCOUNT, self._now(user))
         return self.portfolio(user)
 
     def resume(self, user: str) -> dict[str, Any]:
+        self._guard()
         if self._state(user).paused:
             self.engine.resume(user, ACCOUNT, self._now(user))
         return self.portfolio(user)
 
     def cancel(self, user: str, order_id: str) -> dict[str, Any]:
+        self._guard()
         st = self._state(user)
         if order_id not in st.orders:
             raise ServiceError("NOT_FOUND", "no such order", 404)
@@ -378,6 +451,7 @@ class FoldmarkService:
 
     def evaluate(self, user: str, rule_id: str = DRIFT_RULE_ID) -> dict[str, Any]:
         """Evaluate a rule now. AUTOMATIC rules act; REVIEW_FIRST rules produce a proposal."""
+        self._guard()
         st = self._state(user)
         rule = st.rules.get(rule_id)
         if rule is None or rule["status"] != "ACTIVE":
@@ -393,6 +467,7 @@ class FoldmarkService:
         return {"decision": rec, "text": explain(rec), "status": self._proposal_status(user, rec)}
 
     def approve(self, user: str, decision_id: str, confirm: bool) -> dict[str, Any]:
+        self._guard()
         if not confirm:
             raise ServiceError("CONFIRMATION_REQUIRED", "confirm to run this Practice rebalance", 400)
         rec = self.explain(user, decision_id)["record"]
@@ -429,7 +504,9 @@ class FoldmarkService:
         return None
 
     def advance(self, user: str, sessions: int = 1) -> dict[str, Any]:
-        """Calendar job: move to the next session(s), process due events, evaluate active rules."""
+        """Move the demo clock to the next session(s): process due simulator events, then run that
+        session's calendar jobs (forecasts, then this user's rules)."""
+        self._guard()
         if not 1 <= sessions <= 10:
             raise ServiceError("INVALID_STEP", "advance 1 to 10 sessions at a time")
         ran: list[dict[str, Any]] = []
@@ -439,19 +516,256 @@ class FoldmarkService:
                 raise ServiceError("FIXTURE_END", "the synthetic market has no more sessions", 409)
             nxt = c.session + 1
             at = decision_time(self.engine.market.session_dates[nxt])
+            self.ensure_market(nxt)  # first: if it cannot run, the clock has not moved
             self.engine.advance(user, ACCOUNT, at)
             self.store.set_clock(user, nxt)
-            st = self._state(user)
-            for rid, r in sorted(st.rules.items()):
-                if r["status"] != "ACTIVE" or st.paused:
-                    continue
-                try:
-                    out = self.evaluate(user, rid)
-                    ran.append({"rule_id": rid, "decision_id": out["decision"]["decision_id"],
-                                "action": out["decision"]["action"], "status": out["status"]})
-                except ServiceError as e:
-                    ran.append({"rule_id": rid, "skipped": e.code})
+            ran.extend(self.run_rules_job(user, nxt).get("evaluations", []))
         return {"portfolio": self.portfolio(user), "evaluations": ran}
+
+    # -- calendar jobs ---------------------------------------------------------------------------
+    def ensure_market(self, session: int) -> None:
+        """Run ``forecast:<s>`` for every session up to ``session``, in order (each runs once)."""
+        done = self.jobs.done_keys("forecast:")
+        for s in range(session + 1):
+            key = f"forecast:{s}"
+            if key in done:
+                continue
+            out = jobs.run_once(self.jobs, key, "forecast", s, functools.partial(self._forecast_job, s),
+                                owner=self.owner, lease_s=JOB_LEASE_SECONDS)
+            if out.status not in ("DONE", "ALREADY_DONE"):
+                raise ServiceError("JOB_PENDING", f"forecast job for session {s} is {out.status.lower()}", 503,
+                                   "the background engine retries it; try again shortly")
+
+    def _forecast_job(self, session: int) -> dict[str, Any]:
+        return dict(fc.record_session(self.engine, self.forecasts, session))
+
+    def run_rules_job(self, user: str, session: int) -> dict[str, Any]:
+        out = jobs.run_once(self.jobs, f"rules:{user}:{session}", "rules", session,
+                            lambda: self._rules_job(user, session), owner=self.owner, lease_s=JOB_LEASE_SECONDS)
+        if out.status == "GAVE_UP":
+            raise ServiceError("JOB_FAILED", "this session's rule check failed repeatedly", 503, "contact support")
+        if out.status == "LEASED":
+            return {"session": session, "evaluations": [], "pending": "another run holds this job"}
+        return out.result or {}
+
+    def _rules_job(self, user: str, session: int) -> dict[str, Any]:
+        """Evaluate each active rule once for ``session``. Idempotent on its own: a rule that already
+        has a decision in this session is not decided again. If an earlier run crashed after
+        recording an AUTOMATIC decision but before starting its plan, the plan is started now
+        (the policy gate still checks it, so any change since the decision blocks it)."""
+        st = self._state(user)
+        c = self.clock(user)
+        if c.session != session:
+            return {"session": session, "evaluations": [], "skipped": "CLOCK_MOVED_ON"}
+        if st.paused:
+            return {"session": session, "evaluations": [], "skipped": "PAUSED"}
+        days = self.engine.market.session_dates
+        lo = decision_time(days[session])
+        hi = decision_time(days[session + 1]) if session + 1 < len(days) else None
+        ran: list[dict[str, Any]] = []
+        for rid, r in sorted(st.rules.items()):
+            if r["status"] != "ACTIVE":
+                continue
+            prior = self._session_decision(user, rid, lo, hi)
+            if prior is not None:
+                status = self._proposal_status(user, prior)
+                item = {"rule_id": rid, "decision_id": prior["decision_id"], "action": prior["action"],
+                        "existing": True}
+                if (r.get("approval") == "AUTOMATIC" and status == "AWAITING_APPROVAL"
+                        and int(prior["rule_version"]) == int(r["version"])):
+                    decisions.approve_proposal(self.engine, user, ACCOUNT, prior, self._now(user))
+                    item["resumed"] = True
+                ran.append(item | {"status": self._proposal_status(user, prior)})
+                continue
+            try:
+                out = self.evaluate(user, rid)
+                ran.append({"rule_id": rid, "decision_id": out["decision"]["decision_id"],
+                            "action": out["decision"]["action"], "status": out["status"]})
+            except ServiceError as e:
+                ran.append({"rule_id": rid, "skipped": e.code})
+        return {"session": session, "evaluations": ran}
+
+    def _session_decision(self, user: str, rule_id: str, lo: datetime, hi: datetime | None) -> dict[str, Any] | None:
+        for e in reversed(self._events(user)):
+            p = e["payload"]
+            if e["kind"] != "DECISION_RECORDED" or p.get("rule_id") != rule_id:
+                continue
+            t = datetime.fromisoformat(p["as_of"])
+            if t >= lo and (hi is None or t < hi):
+                return p
+        return None
+
+    # -- autoplay and the worker tick ------------------------------------------------------------
+    def set_autoplay(self, user: str, enabled: bool, interval: int) -> dict[str, Any]:
+        if not AUTOPLAY_MIN_SECONDS <= interval <= AUTOPLAY_MAX_SECONDS:
+            raise ServiceError("INVALID_INTERVAL",
+                               f"choose {AUTOPLAY_MIN_SECONDS} to {AUTOPLAY_MAX_SECONDS} seconds per session")
+        c = self.clock(user)  # requires a Practice account
+        if enabled:
+            self._guard()
+            if c.session >= c.last_session:
+                raise ServiceError("FIXTURE_END", "the synthetic market has no more sessions", 409)
+            self.store.set_autoplay(user, True, interval, time.time() + interval)
+        else:
+            self.store.set_autoplay(user, False, interval, None, "stopped by you")
+        return self.autoplay_status(user)
+
+    def autoplay_status(self, user: str) -> dict[str, Any]:
+        a = self.store.autoplay(user)
+        nxt = a.pop("next_at")
+        a["next_step_at"] = datetime.fromtimestamp(nxt, UTC).isoformat() if nxt else None
+        a["note"] = ("Each step advances the demo market one session: the same as pressing Advance. "
+                     "Simulated money only.")
+        return a
+
+    def autoplay_tick(self, now: float) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for user, interval in self.store.autoplay_due(now):
+            try:
+                self.advance(user, 1)
+                c = self.clock(user)
+                if c.session >= c.last_session:
+                    self.store.set_autoplay(user, False, interval, None, "reached the end of the synthetic market")
+                else:
+                    self.store.set_autoplay(user, True, interval, now + interval)
+                out.append({"advanced": True, "session": c.session})
+            except ServiceError as e:  # fail closed for this user: stop autoplay and say why
+                self.store.set_autoplay(user, False, interval, None, f"{e.code}: {e}")
+                out.append({"advanced": False, "stopped": e.code})
+            except Exception as e:  # unexpected: stop this user's autoplay, then surface the error
+                self.store.set_autoplay(user, False, interval, None, f"stopped after an error ({type(e).__name__})")
+                raise
+        return out
+
+    def worker_tick(self, now: float | None = None) -> dict[str, Any]:
+        """One pass of the background engine. Caller holds ``self.lock``."""
+        now = time.time() if now is None else now
+        info = self.worker_info
+        info["ticks"] += 1
+        info["last_tick_at"] = datetime.fromtimestamp(now, UTC).isoformat()
+        if self.halted:
+            return {"halted": self.halted}
+        last = info.get("last_check_ts")
+        if last is None or now - last >= self.settings.chain_check_seconds:
+            info["last_check_ts"] = now
+            if not self.check_integrity():
+                return {"halted": self.halted}
+        clocks = self.store.clocks()
+        errors: list[str] = []
+        if clocks:
+            try:
+                self.ensure_market(max(s for _, s in clocks))
+            except Exception as e:  # recorded on the job; surfaced in status
+                errors.append(f"market: {type(e).__name__}: {e}")
+        done = self.jobs.done_keys("rules:")
+        caught_up = 0
+        for user, s in clocks:
+            if f"rules:{user}:{s}" in done:
+                continue
+            try:
+                if "pending" not in self.run_rules_job(user, s):  # not held by a live lease
+                    caught_up += 1
+            except Exception as e:
+                errors.append(f"rules job: {type(e).__name__}")
+        try:
+            played = self.autoplay_tick(now)
+        except Exception as e:
+            errors.append(f"autoplay: {type(e).__name__}")
+            played = []
+        info["last_error"] = "; ".join(errors) if errors else info.get("last_error")
+        if errors:
+            info["last_error_at"] = info["last_tick_at"]
+        return {"caught_up": caught_up, "autoplay": played, "errors": errors}
+
+    # -- forecasts and status --------------------------------------------------------------------
+    def forecast_view(self, user: str, horizon: int | None = None) -> dict[str, Any]:
+        """This session's forecast records for the user's clock. Nothing recorded after the user's
+        session, and no score whose outcome lies after it, is returned."""
+        if horizon is not None and horizon not in fc.HORIZONS:
+            raise ServiceError("INVALID_HORIZON", f"horizon must be one of {list(fc.HORIZONS)}")
+        c = self.clock(user)
+        self.ensure_market(c.session)
+        st = self._state(user)
+        names = self._instruments()
+        days = self.engine.market.session_dates
+        rows = []
+        for r in self.forecasts.forecasts(session=c.session):
+            if horizon is not None and r["horizon_sessions"] != horizon:
+                continue
+            m = r["maturity_session"]
+            rows.append({"forecast_id": r["forecast_id"], "instrument_id": r["instrument_id"],
+                         "name": names.get(r["instrument_id"], {}).get("name"), "currency": r["currency"],
+                         "held": st.qty(r["instrument_id"]) > 0, "horizon_sessions": r["horizon_sessions"],
+                         "as_of": r["as_of"], "maturity_date": days[m].isoformat() if m is not None else None,
+                         "mean": r["distribution"]["mean"], "sd": r["distribution"]["sd"],
+                         "quantiles": r["quantiles"], "expected_net": r["expected_net"],
+                         "est_round_trip_cost": r["est_round_trip_cost"],
+                         "sd_floor_applied": r["distribution"]["sd_floor_applied"]})
+        hs = [horizon] if horizon is not None else list(fc.HORIZONS)
+        recent = []
+        for sc in reversed(self.forecasts.scores(max_maturity=c.session)):
+            rec = self.forecasts.get(sc["forecast_id"])
+            if rec is None or rec["horizon_sessions"] not in hs or sc["status"] != "SCORED":
+                continue
+            if st.qty(rec["instrument_id"]) <= 0:
+                continue
+            recent.append({"forecast_id": rec["forecast_id"], "instrument_id": rec["instrument_id"],
+                           "horizon_sessions": rec["horizon_sessions"], "made_at": rec["as_of"],
+                           "q10": rec["quantiles"]["0.10"], "q90": rec["quantiles"]["0.90"],
+                           "realized_return": sc["realized_return"], "realized_date": sc["realized_date"],
+                           "in_80": sc["in_80"]})
+            if len(recent) >= 6:
+                break
+        return {"model_id": fc.MODEL_ID, "model_version": fc.MODEL_VERSION, "model_note": fc.NOTE,
+                "as_of": c.at.isoformat(), "session": c.session, "horizons": hs,
+                "quantity": "simple return over the horizon, in the instrument's own currency",
+                "forecasts": rows, "coverage": self.forecasts.coverage(c.session) or [],
+                "calibration": [fc.calibration(self.forecasts, h, c.session) for h in hs],
+                "recent_outcomes": recent, "evidence": "SYNTHETIC", "sources": self._sources(c.at),
+                "limitations": LIMITATIONS}
+
+    def forecast_detail(self, user: str, forecast_id: str) -> dict[str, Any]:
+        c = self.clock(user)
+        rec = self.forecasts.get(forecast_id)
+        if rec is None or rec["session"] > c.session:  # never reveal a record from the user's future
+            raise ServiceError("NOT_FOUND", "no such forecast", 404)
+        m = rec["maturity_session"]
+        score = self.forecasts.score_of(forecast_id) if m is not None and m <= c.session else None
+        return {"record": rec, "score": score,
+                "score_status": score["status"] if score else ("PENDING" if m is not None else "NO_MATURITY_IN_FIXTURE")}
+
+    def engine_health(self) -> dict[str, Any]:
+        """Public, user-free health of the background engine."""
+        info = self.worker_info
+        age = None
+        if info.get("last_tick_at"):
+            age = round(time.time() - datetime.fromisoformat(info["last_tick_at"]).timestamp(), 1)
+        js = self.jobs.summary()
+        return {"worker": {"enabled": self.settings.worker, "running": info["running"],
+                           "started_at": info["started_at"], "last_tick_at": info["last_tick_at"],
+                           "tick_age_seconds": age, "ticks": info["ticks"], "tick_seconds": info["tick_seconds"]},
+                "halted": self.halted is not None, "integrity": self.integrity,
+                "jobs": {"counts": js["counts"], "failed": len(js["failed"]),
+                         "last_finished_at": js["last_finished_at"]},
+                "forecast_store": self.forecasts.counts()}
+
+    def system_status(self, user: str) -> dict[str, Any]:
+        out = self.engine_health() | {"halt_reason": self.halted, "mode": "PRACTICE", "live_trading": False,
+                                      "real_orders_sent": 0, "worker_last_error": self.worker_info.get("last_error")}
+        s = self.store.clock_session(user)
+        if s is not None:
+            rj = self.jobs.get(f"rules:{user}:{s}")
+            fj = self.jobs.get(f"forecast:{s}")
+            out["you"] = {"session": s, "last_session": len(self.engine.market.session_dates) - 1,
+                          "date": self.engine.market.session_dates[s].isoformat(),
+                          "rules_job": rj["status"] if rj else "NOT_RUN",
+                          "forecast_job": fj["status"] if fj else "NOT_RUN",
+                          "autoplay": self.autoplay_status(user)}
+        return out
+
+
+def _utcnow() -> str:
+    return datetime.now(UTC).isoformat()
 
 
 def _sample_start(svc: FoldmarkService, user: str) -> str:

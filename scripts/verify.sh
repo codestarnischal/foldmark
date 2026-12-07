@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 uv sync --frozen
 uv run ruff check src tests
 uv run ruff format --check src/axiom/execution tests/unit/test_money.py tests/unit/test_e1_*.py \
-  tests/integration/test_e1_acceptance.py
+  tests/unit/test_e3_*.py tests/integration/test_e1_acceptance.py
 uv run mypy src
 uv run pytest -q
 uv run axiom fixture verify
@@ -17,4 +17,6 @@ uv run axiom backtest
 uv run axiom scan --session 40
 uv run axiom acceptance --db "$tmp/e1.sqlite" --explain
 uv run axiom replay --db "$tmp/e1.sqlite"
+uv run axiom forecast --db "$tmp/engine.sqlite"
+uv run axiom forecast --db "$tmp/engine.sqlite"   # second run: every job already done, nothing added
 echo "verify.sh: all steps passed"

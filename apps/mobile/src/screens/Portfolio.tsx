@@ -4,7 +4,8 @@ import { Text, View } from "react-native";
 import { api, Position } from "../api";
 import { useLoad, useSession } from "../session";
 import { color, space } from "../theme";
-import { Big, Body, Card, ErrorNote, Eyebrow, fmtTime, H2, Loading, money, pct, Pill, Row, s, Sources, Title } from "../ui";
+import { Big, Body, ErrorNote, Eyebrow, fmtTime, H2, Loading, money, pct, Pill, Row, s, Sources, Title } from "../ui";
+import { ForecastPanel } from "./Forecasts";
 
 export function Portfolio() {
   const { token, version } = useSession();
@@ -70,13 +71,12 @@ export function Portfolio() {
               sub={r.reasons?.map((x) => x[1]).join("; ")}
             />
           ))}
-          <Card tone="biscuit">
-            <Text style={s.h3}>Forecast range</Text>
-            <Body>Unavailable. {sc.data.forecast_range_note.replace(/^unavailable: /, "")}.</Body>
-            <Body muted>{sc.data.model_note}</Body>
-          </Card>
+          <Body muted>{sc.data.model_note}</Body>
         </>
       ) : null}
+
+      <H2>Forecast ranges</H2>
+      <ForecastPanel names={p.instruments} />
 
       <H2>Broker connection</H2>
       <Row label="View-only access" value="Not connected" sub="Unavailable in this build" />

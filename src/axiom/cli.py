@@ -7,6 +7,7 @@ write only to a ledger file you name or to a temporary one; none can reach a bro
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import sys
 import tempfile
@@ -152,6 +153,56 @@ def _scan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _forecast(args: argparse.Namespace) -> int:
+    """E3: record forecasts for sessions 0..N through the job runner, verify, and summarise."""
+    from axiom.execution import forecast as fc
+    from axiom.execution.acceptance import build_engine
+    from axiom.execution.jobs import JobStore, run_once
+
+    with tempfile.TemporaryDirectory(prefix="axiom-e3-") as tmp:
+        db = Path(args.db) if args.db else Path(tmp) / "engine.sqlite"
+        eng = build_engine(Path(tmp) / "ledger.sqlite")
+        last = len(eng.market.session_dates) - 1
+        through = last if args.through is None else args.through
+        if not 0 <= through <= last:
+            print(f"--through must be in 0..{last}")
+            return 2
+        store, js = fc.ForecastStore(db), JobStore(db)
+        try:
+            ran = done = 0
+            def job(session: int) -> dict[str, int]:
+                return fc.record_session(eng, store, session)
+
+            for s in range(through + 1):
+                out = run_once(js, f"forecast:{s}", "forecast", s, functools.partial(job, s), owner="cli")
+                ran += out.status == "DONE"
+                done += out.status == "ALREADY_DONE"
+            problems = fc.verify(eng, store)
+            print(f"{fc.MODEL_ID} v{fc.MODEL_VERSION} on the SYNTHETIC fixture (illustrative; not validated)")
+            print(f"  sessions 0..{through}: {ran} jobs ran, {done} already done; store {store.counts()}")
+            for h in fc.HORIZONS:
+                c = fc.calibration(store, h, through)
+                n = c["scored"]
+                in80 = f"{c['in_80'] / n:.1%}" if n else "n/a"
+                in90 = f"{c['in_90'] / n:.1%}" if n else "n/a"
+                print(f"  h={h:>2}: scored {n}, no outcome {c['no_outcome']}, in 80% band {in80}, "
+                      f"in 90% band {in90}, mean pinball {c['mean_pinball']}")
+            if args.show is not None:
+                for r in store.forecasts(session=args.show):
+                    q = r["quantiles"]
+                    print(f"  s{args.show} {r['instrument_id']:<13} h={r['horizon_sessions']:>2} mean {r['distribution']['mean']}"
+                          f" 80% [{q['0.10']}, {q['0.90']}] net {r['expected_net']} {r['forecast_id']}")
+            print("  verify: " + ("every record and score recomputes from the fixture" if not problems
+                                  else f"{len(problems)} problems: {problems[:5]}"))
+            if args.db:
+                print(f"  store kept at {db}")
+            return 0 if not problems else 1
+        finally:
+            store.close()
+            js.close()
+            eng.ledger.close()
+
+
 def _backtest(args: argparse.Namespace) -> int:
     from axiom.execution.fixture_backtest import render, run_fixture_backtest
 
@@ -279,6 +330,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--min-edge", default="0.0010")
     s.add_argument("--universe", nargs="*", default=None)
     s.set_defaults(fn=_scan)
+    s = sub.add_parser("forecast", help="E3: record, score and verify fixture forecast distributions")
+    s.add_argument("--through", type=int, default=None, help="last session index (default: all)")
+    s.add_argument("--show", type=int, default=None, help="print the records made at this session")
+    s.add_argument("--db", default=None, help="keep the forecast store at this path")
+    s.set_defaults(fn=_forecast)
     s = sub.add_parser("backtest", help="reference-portfolio backtest on the fixture (SYNTHETIC)")
     s.add_argument("--dir", default=None)
     s.add_argument("--json", action="store_true")

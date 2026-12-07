@@ -3,6 +3,7 @@ import React from "react";
 import { View } from "react-native";
 import { api, Portfolio, ProposalSummary } from "../api";
 import { useCommand, useLoad, useSession } from "../session";
+import { AutoplayControl, EngineStatusLine, useEngineStatus } from "./Engine";
 import { space } from "../theme";
 import {
   Body,
@@ -28,6 +29,7 @@ export function Today() {
   const pr = useLoad(() => api.proposals(token!), [version]);
   const orders = useLoad(() => api.orders(token!), [version]);
   const cmd = useCommand();
+  const engine = useEngineStatus();
   const [last, setLast] = React.useState<string | null>(null);
 
   if (pf.loading && !pf.data) return <Loading what="your Practice account" />;
@@ -44,6 +46,7 @@ export function Today() {
     if (r) {
       setLast(describe(r.evaluations));
       changed();
+      engine.refresh();
     }
   }
 
@@ -73,8 +76,9 @@ export function Today() {
       <H2>Practice market clock</H2>
       <Body muted>
         The sample runs on a synthetic market. Each step moves to the next session's 5:00 p.m. ET check: simulated
-        fills, settlements and your rules run in order.
+        fills, settlements, forecasts and your rules run in order.
       </Body>
+      <EngineStatusLine status={engine.status} error={engine.error} />
       <Row label="Session" value={`${p.clock.session + 1} of ${p.clock.last_session + 1}`} sub={p.clock.date} />
       <Button
         label={atEnd ? "End of the synthetic market" : "Advance one session"}
@@ -85,6 +89,7 @@ export function Today() {
       />
       {last ? <Body live>{last}</Body> : null}
       {cmd.error ? <ErrorNote error={cmd.error} /> : null}
+      <AutoplayControl status={engine.status} onChange={engine.refresh} atEnd={atEnd} />
       <Sources sources={p.sources} limitations={p.limitations} />
     </View>
   );

@@ -2,8 +2,22 @@
 // Amounts arrive as decimal strings with an explicit currency; the client never does money
 // arithmetic, it only formats what the service computed.
 
-export const API_URL: string =
-  (process.env.EXPO_PUBLIC_API_URL as string | undefined) ?? "http://127.0.0.1:8787";
+import { Platform } from "react-native";
+
+// Where the API lives. An explicit EXPO_PUBLIC_API_URL wins (the Expo dev server sets it, see
+// package.json). Otherwise a web build talks to the origin that served it: `axiom serve` serves
+// the built app and the API together on http://127.0.0.1:8787. Native builds default to that
+// address too.
+function apiUrl(): string {
+  const env = process.env.EXPO_PUBLIC_API_URL as string | undefined;
+  if (env) return env.replace(/\/$/, "");
+  if (Platform.OS === "web" && typeof window !== "undefined" && /^https?:$/.test(window.location.protocol)) {
+    return window.location.origin;
+  }
+  return "http://127.0.0.1:8787";
+}
+
+export const API_URL: string = apiUrl();
 
 export class ApiError extends Error {
   constructor(
@@ -213,8 +227,8 @@ export type Scan = {
   universe_counts: Record<string, number>;
   instruments: ScanRow[];
   names: Record<string, InstrumentInfo>;
-  forecast_range: null;
-  forecast_range_note: string;
+  forecast_ids: Record<string, Record<string, string>>;
+  forecasts_endpoint: string;
   sources: Source[];
   limitations: string[];
 };
@@ -248,6 +262,98 @@ export type AdvanceResult = {
   evaluations: ({ rule_id: string; decision_id: string; action: string; status: string } | { rule_id: string; skipped: string })[];
 };
 
+export type ForecastRow = {
+  forecast_id: string;
+  instrument_id: string;
+  name: string | null;
+  currency: string;
+  held: boolean;
+  horizon_sessions: number;
+  as_of: string;
+  maturity_date: string | null;
+  mean: string;
+  sd: string;
+  quantiles: Record<string, string>; // "0.05" .. "0.95" -> simple return
+  expected_net: string;
+  est_round_trip_cost: string;
+  sd_floor_applied: boolean;
+};
+
+export type Calibration = {
+  horizon_sessions: number;
+  scored: number;
+  no_outcome: number;
+  in_80: number;
+  in_90: number;
+  mean_pinball: string | null;
+  nominal: { in_80: string; in_90: string };
+  note: string;
+};
+
+export type Forecasts = {
+  model_id: string;
+  model_version: number;
+  model_note: string;
+  as_of: string;
+  session: number;
+  horizons: number[];
+  quantity: string;
+  forecasts: ForecastRow[];
+  coverage: { instrument_id: string; status: string; reason: string }[];
+  calibration: Calibration[];
+  recent_outcomes: {
+    forecast_id: string;
+    instrument_id: string;
+    horizon_sessions: number;
+    made_at: string;
+    q10: string;
+    q90: string;
+    realized_return: string;
+    realized_date: string;
+    in_80: boolean;
+  }[];
+  evidence: string;
+  sources: Source[];
+  limitations: string[];
+};
+
+export type Autoplay = {
+  enabled: boolean;
+  interval_seconds: number | null;
+  next_step_at: string | null;
+  updated_at: string | null;
+  stopped_reason: string | null;
+  note: string;
+};
+
+export type SystemStatus = {
+  worker: {
+    enabled: boolean;
+    running: boolean;
+    started_at: string | null;
+    last_tick_at: string | null;
+    tick_age_seconds: number | null;
+    ticks: number;
+    tick_seconds: number | null;
+  };
+  halted: boolean;
+  halt_reason: string | null;
+  integrity: { ok: boolean | null; checked_at: string | null; detail: string };
+  jobs: { counts: Record<string, number>; failed: number; last_finished_at: string | null };
+  forecast_store: { forecasts: number; scores: number };
+  live_trading: false;
+  real_orders_sent: number;
+  worker_last_error: string | null;
+  you?: {
+    session: number;
+    last_session: number;
+    date: string;
+    rules_job: string;
+    forecast_job: string;
+    autoplay: Autoplay;
+  };
+};
+
 async function call<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
@@ -259,7 +365,7 @@ async function call<T>(path: string, init: RequestInit & { token?: string } = {}
       "OFFLINE",
       `Can't reach the Foldmark service at ${API_URL}.`,
       0,
-      "Start it with `uv run axiom serve`, then try again.",
+      "Start it with `scripts/foldmark.sh start` (or `uv run axiom serve`), then try again.",
     );
   }
   const body = await res.json().catch(() => ({}));
@@ -311,4 +417,8 @@ export const api = {
   cancel: (t: string, id: string) => post<{ orders: Order[] }>(`/v1/orders/${id}/cancel`, t),
   journal: (t: string) => get<Journal>("/v1/journal", t),
   decision: (t: string, id: string) => get<Explained>(`/v1/decisions/${id}`, t),
+  forecasts: (t: string, horizon: number) => get<Forecasts>(`/v1/forecasts?horizon=${horizon}`, t),
+  status: (t: string) => get<SystemStatus>("/v1/system/status", t),
+  autoplay: (t: string, enabled: boolean, interval_seconds = 15) =>
+    post<Autoplay>("/v1/practice/autoplay", t, { enabled, interval_seconds }),
 };

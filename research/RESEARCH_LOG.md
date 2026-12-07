@@ -275,3 +275,52 @@ Problems the end-to-end run caught, all fixed:
 - The chat parser rejected the design's own example ("Could $2,000 become $100,000 in a
   year?").
 - `consent` committed at the clock time instead of the latest event time.
+
+## 2026-12-07 — E3 forecast records and calendar jobs; Foldmark on one localhost origin
+
+**Forecast records.** `fixture-empirical-v1` is specified in full in
+`src/axiom/execution/forecast.py`, so every record can be recomputed byte for byte. It is a Normal
+distribution on the h-session simple return (h = 1, 5, 20):
+- mean: 0.1 × the trailing 20-session return × h/20;
+- sd: √h × max(sd of the last 20 daily returns, 0.5%).
+
+Records hold the inputs' date range and hash, seven quantiles, gross and after-cost expectations,
+the 5% downside quantile and quality flags. Each is stored under a deterministic id with a SHA-256
+hash. It is scored once its maturity session's close exists:
+- realised return, z, PIT;
+- mean pinball loss;
+- 80% and 90% interval hits;
+- NO_OUTCOME when the close is missing.
+
+The model was not tuned to anything: the location reuses the scan's existing illustrative
+momentum rule, and the 0.5% floor was fixed before any score was computed. It is on no policy
+allowlist, so it cannot drive an order. The interval hit rates printed by `axiom forecast` (84.4%
+for h = 1 and 87.2% for h = 20, in the 80% band) come from one invented price path with
+overlapping horizons. They test the scoring code and say nothing about calibration.
+
+**Jobs.** Each session has a `forecast:<s>` job and one `rules:<user>:<s>` job per user. Each
+runs once, under a lease. Exactly-once effects rely on two things together: the claim, and job
+bodies that are idempotent on their own (deterministic ids; a rule with a decision in the session
+is never decided again).
+
+**Background engine.** A thread in `axiom serve` shares the service lock with the API. It:
+- catches up jobs left by a crash;
+- runs per-user autoplay;
+- re-verifies ledger and forecast hashes at start-up and every 30 s, halting all writes on
+  failure.
+
+`scripts/foldmark.sh` starts, stops and reports on one loopback process that serves the built web
+app at `/` next to the API, so the browser app needs no API address.
+
+**What review caught before commit:**
+- `advance` moved the clock before its session's forecast job was known to have run, so a job
+  still leased after a crash failed the request after a half-step. The job now runs first.
+- An unexpected error in an autoplay step left autoplay on, so it would have retried every
+  second. It now stops that user's autoplay and records why.
+- The launcher served a stale web build from P1 because it only checked that `dist/` existed. It
+  now rebuilds when the app source is newer.
+- Engine times (wall clock) were printed as dates beside simulated market dates, which read as a
+  contradiction. They are now shown relative to now ("checked 2 s ago").
+
+**Not done (E3 stays partial):** forecast-driven allocation and cross-asset dependence. Both wait
+for a model that passes preregistered validation on licensed data.

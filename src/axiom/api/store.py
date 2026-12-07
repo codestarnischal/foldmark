@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS rule_drafts (
     draft_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, rule_id TEXT NOT NULL, payload TEXT NOT NULL,
     created_at TEXT NOT NULL, status TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS demo_clock (user_id TEXT PRIMARY KEY, session_index INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS autoplay (
+    user_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL, interval_seconds INTEGER NOT NULL,
+    next_at REAL, updated_at TEXT NOT NULL, stopped_reason TEXT);
 """
 
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,63}$")
@@ -207,3 +210,34 @@ class ProductStore:
     def set_clock(self, user_id: str, session_index: int) -> None:
         self.conn.execute("INSERT INTO demo_clock VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET "
                           "session_index=excluded.session_index", (user_id, session_index))
+
+    def clocks(self) -> list[tuple[str, int]]:
+        return [(u, int(s)) for u, s in self.conn.execute("SELECT user_id, session_index FROM demo_clock "
+                                                          "ORDER BY user_id")]
+
+    # -- autoplay (the background worker advances this user's demo clock on a timer) ------------
+    def set_autoplay(self, user_id: str, enabled: bool, interval: int, next_at: float | None,
+                     reason: str | None = None) -> None:
+        self.conn.execute(
+            "INSERT INTO autoplay VALUES (?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET "
+            "enabled=excluded.enabled, interval_seconds=excluded.interval_seconds, next_at=excluded.next_at, "
+            "updated_at=excluded.updated_at, stopped_reason=excluded.stopped_reason",
+            (user_id, int(enabled), interval, next_at, _iso(self.clock()), reason))
+
+    def autoplay(self, user_id: str) -> dict[str, Any]:
+        r = self.conn.execute("SELECT enabled, interval_seconds, next_at, updated_at, stopped_reason FROM autoplay "
+                              "WHERE user_id=?", (user_id,)).fetchone()
+        if r is None:
+            return {"enabled": False, "interval_seconds": None, "next_at": None, "updated_at": None,
+                    "stopped_reason": None}
+        return {"enabled": bool(r[0]), "interval_seconds": r[1], "next_at": r[2], "updated_at": r[3],
+                "stopped_reason": r[4]}
+
+    def autoplay_due(self, now: float) -> list[tuple[str, int]]:
+        return [(u, int(i)) for u, i in self.conn.execute(
+            "SELECT user_id, interval_seconds FROM autoplay WHERE enabled=1 AND next_at<=? ORDER BY user_id",
+            (now,))]
+
+    def stop_all_autoplay(self, reason: str) -> None:
+        self.conn.execute("UPDATE autoplay SET enabled=0, next_at=NULL, stopped_reason=? WHERE enabled=1",
+                          (reason,))
